@@ -52,6 +52,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
     private TextView textViewPowerOffMenuValues;
     private MaterialButton buttonEnableLockProtectorAccessibility;
     private MaterialButton buttonEnableAdmin;
+    private MaterialButton buttonSetupPermissions;
     private MaterialButton buttonWhitelistApps;
     private MaterialButton buttonChangeAdminPassword;
     private MaterialButton buttonViewAuditLog;
@@ -226,6 +227,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
             textViewPowerOffMenuValues = findViewById(R.id.textViewPowerOffMenuValues);
             buttonEnableLockProtectorAccessibility = findViewById(R.id.buttonEnableLockProtectorAccessibility);
             buttonEnableAdmin = findViewById(R.id.buttonEnableAdmin);
+            buttonSetupPermissions = findViewById(R.id.buttonSetupPermissions);
             buttonWhitelistApps = findViewById(R.id.buttonWhitelistApps);
             buttonChangeAdminPassword = findViewById(R.id.buttonChangeAdminPassword);
             buttonViewAuditLog = findViewById(R.id.buttonViewAuditLog);
@@ -331,6 +333,11 @@ public class AdminDashboardActivity extends AppCompatActivity {
             }
             
             
+            if (buttonSetupPermissions != null) {
+                buttonSetupPermissions.setOnClickListener(v ->
+                        new com.example.brahmastra.managers.PermissionManager(this).showGuidedPermissionWizard(this));
+            }
+
             if (buttonWhitelistApps != null) {
                 buttonWhitelistApps.setOnClickListener(v -> {
                     if (checkAndRequestQueryAllPackagesPermission()) {

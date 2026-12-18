@@ -1474,6 +1474,7 @@ public class ModernLauncherActivity extends AppCompatActivity {
 
     // Track if overlay permission warning has been shown
     private static boolean overlayPermissionWarningShown = false;
+    private static boolean guidedPermissionWizardShown = false;
     
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
@@ -1534,6 +1535,14 @@ public class ModernLauncherActivity extends AppCompatActivity {
             }
         }
         com.example.brahmastra.managers.MdmPolicySyncManager.applyManagedRestrictions(this);
+        if (!guidedPermissionWizardShown) {
+            guidedPermissionWizardShown = true;
+            com.example.brahmastra.managers.PermissionManager pm = new com.example.brahmastra.managers.PermissionManager(this);
+            com.example.brahmastra.managers.PermissionManager.PermissionCheckResult check = pm.checkFullPermissions();
+            if (!check.hasAllPermissions()) {
+                pm.showGuidedPermissionWizard(this);
+            }
+        }
 
         // Enter OS-level Lock Task mode when permitted (Device Owner)
         try {

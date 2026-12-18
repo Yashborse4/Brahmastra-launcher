@@ -491,6 +491,8 @@ public class PermissionManager {
         public boolean hasWriteSettingsPermission = false;
         public boolean hasAllFilesAccess = false;
         public boolean isDefaultLauncher = false;
+        public boolean hasAccessibilityService = false;
+        public boolean hasBatteryOptimizationExemption = false;
         
         public boolean hasAllRuntimePermissions() {
             return missingBasicPermissions.isEmpty() && 
@@ -506,7 +508,9 @@ public class PermissionManager {
                    hasOverlayPermission && 
                    hasWriteSettingsPermission && 
                    hasAllFilesAccess && 
-                   isDefaultLauncher;
+                   isDefaultLauncher &&
+                   hasAccessibilityService &&
+                   hasBatteryOptimizationExemption;
         }
         
         public boolean hasAllPermissions() {
@@ -527,8 +531,145 @@ public class PermissionManager {
             if (!hasWriteSettingsPermission) count++;
             if (!hasAllFilesAccess) count++;
             if (!isDefaultLauncher) count++;
+            if (!hasAccessibilityService) count++;
+            if (!hasBatteryOptimizationExemption) count++;
             
             return count;
         }
+    }
+
+    /**
+     * Checks all runtime + special permissions including Accessibility and Battery Optimization.
+     */
+    public PermissionCheckResult checkFullPermissions() {
+        PermissionCheckResult result = checkAllPermissions();
+        result.hasAccessibilityService = com.example.brahmastra.services.LockScreenProtectorService.isServiceEnabled(context);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            android.os.PowerManager pm = (android.os.PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            result.hasBatteryOptimizationExemption = pm != null && pm.isIgnoringBatteryOptimizations(context.getPackageName());
+        } else {
+            result.hasBatteryOptimizationExemption = true;
+        }
+        return result;
+    }
+
+    /**
+     * Requests all missing runtime permissions (Bluetooth, Notifications, Media/Storage, Phone).
+     */
+    public void requestMissingRuntimePermissions(Activity activity, int requestCode) {
+        if (activity == null) return;
+        List<String> toRequest = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            addIfMissing(toRequest, Manifest.permission.BLUETOOTH_CONNECT);
+            addIfMissing(toRequest, Manifest.permission.BLUETOOTH_SCAN);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            addIfMissing(toRequest, Manifest.permission.POST_NOTIFICATIONS);
+            addIfMissing(toRequest, Manifest.permission.READ_MEDIA_IMAGES);
+        } else {
+            addIfMissing(toRequest, Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+        addIfMissing(toRequest, Manifest.permission.READ_PHONE_STATE);
+        if (!toRequest.isEmpty()) {
+            androidx.core.app.ActivityCompat.requestPermissions(
+                    activity, toRequest.toArray(new String[0]), requestCode);
+        }
+    }
+
+    private void addIfMissing(List<String> list, String permission) {
+        if (ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED) {
+            list.add(permission);
+        }
+    }
+
+    /**
+     * Displays a guided Material 3 checklist for every missing runtime & special permission,
+     * redirecting directly to the exact Android Settings screen when tapped.
+     */
+    public void showGuidedPermissionWizard(Activity activity) {
+        if (activity == null || activity.isFinishing()) return;
+        requestMissingRuntimePermissions(activity, 9050);
+
+        PermissionCheckResult status = checkFullPermissions();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+
+        if (!status.isDeviceAdminActive) {
+            labels.add("Device Administrator (Required to lock screen)");
+            actions.add(() -> {
+                Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+                i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent);
+                i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Required for kiosk lock screen protection.");
+                activity.startActivity(i);
+            });
+        }
+        if (!status.hasAccessibilityService) {
+            labels.add("Accessibility Lock Protector (Power menu & QS guard)");
+            actions.add(() -> activity.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        }
+        if (!status.hasOverlayPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            labels.add("Display Over Other Apps (Kiosk overlay)");
+            actions.add(() -> activity.startActivity(new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + activity.getPackageName()))));
+        }
+        if (!status.hasWriteSettingsPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            labels.add("Modify System Settings");
+            actions.add(() -> activity.startActivity(new Intent(
+                    Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                    Uri.parse("package:" + activity.getPackageName()))));
+        }
+        if (!status.hasAllFilesAccess && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            labels.add("All Files Access (Database & wallpaper storage)");
+            actions.add(() -> activity.startActivity(new Intent(
+                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + activity.getPackageName()))));
+        }
+        if (!status.isDefaultLauncher) {
+            labels.add("Default Home Launcher");
+            actions.add(() -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    RoleManager rm = (RoleManager) activity.getSystemService(Context.ROLE_SERVICE);
+                    if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                        activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 9051);
+                        return;
+                    }
+                }
+                activity.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            });
+        }
+        if (!status.hasBatteryOptimizationExemption && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            labels.add("Unrestricted Battery (Keep watchdog alive)");
+            actions.add(() -> activity.startActivity(new Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + activity.getPackageName()))));
+        }
+
+        if (labels.isEmpty()) {
+            Toast.makeText(activity, "All required permissions are granted!", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
+                .setTitle("Permissions Required (" + labels.size() + " remaining)")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    try {
+                        actions.get(which).run();
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error opening permission settings", e);
+                        activity.startActivity(new Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:" + activity.getPackageName())));
+                    }
+                })
+                .setPositiveButton("Grant Next", (dialog, which) -> {
+                    try {
+                        actions.get(0).run();
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error launching next permission", e);
+                    }
+                })
+                .setNegativeButton("Later", null)
+                .show();
     }
 }
