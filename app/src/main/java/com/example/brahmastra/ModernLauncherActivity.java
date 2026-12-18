@@ -142,6 +142,7 @@ public class ModernLauncherActivity extends AppCompatActivity {
     private ModernAppAdapter homeTilesAdapter;
     private ModernDockAdapter dockAdapter;
     private List<AppInfo> homeTileApps = new ArrayList<>();
+    private String lastAppsConfigSignature = "";
 
     // Animation and gesture handling
     private GestureDetector gestureDetector;
@@ -391,7 +392,11 @@ public class ModernLauncherActivity extends AppCompatActivity {
             });
         }
         updateDeviceTelemetry();
-        loadApps();
+        String currentSig = buildAppsConfigSignature();
+        if (!currentSig.equals(lastAppsConfigSignature)) {
+            lastAppsConfigSignature = currentSig;
+            loadApps();
+        }
     }
     
     private void setupToolbar() {
@@ -1022,7 +1027,15 @@ public class ModernLauncherActivity extends AppCompatActivity {
         Log.d(TAG, "Wallpaper load animation started");
     }
 
+    private String buildAppsConfigSignature() {
+        SharedPreferences prefs = getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE);
+        boolean showAll = prefs.getBoolean(AppConfig.KEY_SHOW_ALL_APPS, false);
+        Set<String> custom = prefs.getStringSet(AppConfig.KEY_WHITELISTED_APPS, null);
+        return showAll + "|" + (custom != null ? custom.hashCode() : 0);
+    }
+
     private void loadApps() {
+        lastAppsConfigSignature = buildAppsConfigSignature();
         backgroundExecutor.execute(() -> {
             List<AppInfo> apps = getWhitelistedApps();
             
@@ -1118,33 +1131,6 @@ public class ModernLauncherActivity extends AppCompatActivity {
             default:
                 return fallbackLabel;
         }
-    }
-    
-    /**
-     * Utility method to log all installed package names.
-     * Uncomment the call in getWhitelistedApps() to use this for finding package names
-     * to add to the ALLOWED_PACKAGES array.
-     */
-    private void logAllInstalledPackages() {
-        PackageManager pm = getPackageManager();
-        Intent intent = new Intent(Intent.ACTION_MAIN, null);
-        intent.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> resolveInfos = pm.queryIntentActivities(intent, 0);
-        
-        Log.d(TAG, "=== ALL INSTALLED APPS (for reference) ===");
-        for (ResolveInfo resolveInfo : resolveInfos) {
-            ApplicationInfo appInfo = resolveInfo.activityInfo.applicationInfo;
-            String packageName = appInfo.packageName;
-            String appName = resolveInfo.loadLabel(pm).toString();
-            Log.d(TAG, "Package: " + packageName + " | Name: " + appName);
-        }
-        Log.d(TAG, "=== END OF INSTALLED APPS ===");
-    }
-    
-    private Set<String> getWhitelistedPackages() {
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-        Set<String> packages = prefs.getStringSet("whitelisted_apps", new HashSet<>());
-        return new HashSet<>(packages);
     }
     
     private String getDisplayName(String packageName) {
@@ -1532,7 +1518,11 @@ public class ModernLauncherActivity extends AppCompatActivity {
             return;
         }
         updateDeviceTelemetry();
-        loadApps();
+        String currentSig = buildAppsConfigSignature();
+        if (!currentSig.equals(lastAppsConfigSignature)) {
+            lastAppsConfigSignature = currentSig;
+            loadApps();
+        }
 
         // Runtime root/debugger integrity check
         if (SecurityIntegrityChecker.isDeviceCompromised(this)) {
