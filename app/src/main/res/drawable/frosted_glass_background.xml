@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Base blur layer -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/frost_overlay" />
+        </shape>
+    </item>
+    
+    <!-- Noise texture simulation -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@color/transparent_10"
+                android:centerColor="@android:color/transparent"
+                android:endColor="@color/transparent_10"
+                android:angle="45"
+                android:centerX="0.3"
+                android:centerY="0.7" />
+        </shape>
+    </item>
+    
+    <!-- Secondary noise pattern -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@android:color/transparent"
+                android:centerColor="@color/transparent_10"
+                android:endColor="@android:color/transparent"
+                android:angle="135"
+                android:centerX="0.7"
+                android:centerY="0.3" />
+        </shape>
+    </item>
+</layer-list>

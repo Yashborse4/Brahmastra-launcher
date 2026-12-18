@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="false"
+    android:shareInterpolator="false">
+    
+    <!-- First tap pulse -->
+    <scale
+        android:duration="100"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="1.05"
+        android:toYScale="1.05"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Quick return -->
+    <scale
+        android:duration="100"
+        android:startOffset="100"
+        android:fromXScale="1.05"
+        android:fromYScale="1.05"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Second tap with larger pulse -->
+    <scale
+        android:duration="150"
+        android:startOffset="300"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="1.15"
+        android:toYScale="1.15"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Fade pulse -->
+    <alpha
+        android:duration="200"
+        android:startOffset="300"
+        android:fromAlpha="1.0"
+        android:toAlpha="0.8"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Return to normal with overshoot -->
+    <scale
+        android:duration="300"
+        android:startOffset="450"
+        android:fromXScale="1.15"
+        android:fromYScale="1.15"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Fade back to full -->
+    <alpha
+        android:duration="250"
+        android:startOffset="500"
+        android:fromAlpha="0.8"
+        android:toAlpha="1.0"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+        
+</set>

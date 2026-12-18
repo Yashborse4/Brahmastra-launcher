@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="@dimen/tablet_app_item_padding"
+    android:layout_margin="@dimen/tablet_app_item_margin"
+    android:background="@drawable/item_app_glass_background"
+    android:focusable="true"
+    android:clickable="true"
+    android:minWidth="@dimen/tablet_app_item_width"
+    android:minHeight="@dimen/tablet_app_item_height"
+    android:elevation="8dp"
+    android:translationZ="2dp">
+
+    <!-- App Icon Container with Glass Effect -->
+    <FrameLayout
+        android:id="@+id/iconContainer"
+        android:layout_width="@dimen/tablet_app_icon_container_size"
+        android:layout_height="@dimen/tablet_app_icon_container_size"
+        android:elevation="4dp"
+        android:layout_marginBottom="@dimen/spacing_md">
+
+        <ImageView
+            android:id="@+id/appIconImageView"
+            android:layout_width="@dimen/tablet_app_icon_size"
+            android:layout_height="@dimen/tablet_app_icon_size"
+            android:layout_gravity="center"
+            android:scaleType="centerInside"
+            android:contentDescription="@string/app_icon_description"
+            app:srcCompat="@drawable/app_drawer_background" />
+            
+        <!-- Subtle glow overlay -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/subtle_icon_glow"
+            android:alpha="0.6" />
+            
+    </FrameLayout>
+
+    <!-- App Name with Modern Typography -->
+    <TextView
+        android:id="@+id/appNameTextView"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="@dimen/tablet_app_item_width"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:textColor="@color/text_primary_glass"
+        android:textSize="@dimen/tablet_text_size_app_name"
+        android:fontFamily="sans-serif-medium"
+        android:lineSpacingMultiplier="1.2"
+        android:shadowColor="@color/text_shadow"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        tools:text="App Name" />
+
+</LinearLayout>

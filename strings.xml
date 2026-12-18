@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Device Owner Launcher</string>
+    
+    <!-- Device Admin Receiver strings -->
+    <string name="device_admin_label">Device Owner Launcher Admin</string>
+    <string name="device_admin_description">Device administration component for controlling system UI elements like the status bar. This component requires device owner privileges to function properly.</string>
+    
+    <!-- UI strings -->
+    <string name="hide_status_bar">Hide Status Bar</string>
+    <string name="show_status_bar">Show Status Bar</string>
+    <string name="enable_lock_task">Enable Lock Task Mode</string>
+    <string name="device_owner_status">Device Owner: %1$s</string>
+    <string name="admin_active_status">Admin Active: %1$s</string>
+    <string name="package_name">Package: %1$s</string>
+    
+    <!-- Status messages -->
+    <string name="status_bar_hidden">Status bar hidden successfully</string>
+    <string name="status_bar_shown">Status bar shown successfully</string>
+    <string name="not_device_owner">App is not device owner - cannot control status bar</string>
+    <string name="admin_not_active">Device admin is not active</string>
+    <string name="lock_task_enabled">Lock task mode enabled</string>
+    <string name="operation_failed">Operation failed</string>
+    
+    <!-- Instructions -->
+    <string name="setup_instructions">To use status bar control, this app must be set as device owner using ADB:\n\nadb shell dpm set-device-owner com.yourpackage.launcher/.LauncherDeviceAdminReceiver</string>
+</resources>

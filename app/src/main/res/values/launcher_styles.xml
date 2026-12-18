@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Modern Launcher Styles -->
+    
+    <!-- App Drawer Styles -->
+    <style name="AppDrawerStyle">
+        <item name="android:background">@drawable/app_drawer_background</item>
+        <item name="android:elevation">16dp</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:clipChildren">false</item>
+    </style>
+    
+    <!-- Modern App Item Style -->
+    <style name="ModernAppItemStyle">
+        <item name="android:background">@drawable/modern_card_background</item>
+        <item name="android:elevation">4dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:layout_margin">8dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+    
+    <!-- Dock Style with Glass Effect -->
+    <style name="DockStyle">
+        <item name="android:background">@drawable/dock_background</item>
+        <item name="android:elevation">8dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:paddingLeft">24dp</item>
+        <item name="android:paddingRight">24dp</item>
+    </style>
+    
+    <!-- Icon Animation Style -->
+    <style name="IconAnimationStyle">
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:adjustViewBounds">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+    
+    <!-- Folder Style -->
+    <style name="FolderStyle">
+        <item name="android:background">@drawable/frosted_glass_background</item>
+        <item name="android:elevation">12dp</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:clipToPadding">false</item>
+    </style>
+    
+    <!-- Search Bar Style -->
+    <style name="SearchBarStyle" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="android:background">@drawable/app_drawer_search_background</item>
+        <item name="boxStrokeColor">@color/accent</item>
+        <item name="boxStrokeWidth">2dp</item>
+        <item name="hintTextColor">@color/secondary_text</item>
+        <item name="android:textColorHint">@color/secondary_text</item>
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="boxCornerRadiusTopStart">24dp</item>
+        <item name="boxCornerRadiusTopEnd">24dp</item>
+        <item name="boxCornerRadiusBottomStart">24dp</item>
+        <item name="boxCornerRadiusBottomEnd">24dp</item>
+    </style>
+    
+    <!-- Wallpaper transition style -->
+    <style name="WallpaperTransitionStyle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:adjustViewBounds">true</item>
+    </style>
+    
+    <!-- Modern Typography Styles -->
+    <style name="AppNameTextStyle">
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+    </style>
+    
+    <style name="LauncherTitleStyle">
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:gravity">center</item>
+    </style>
+    
+    <!-- Status Bar and Navigation Styles -->
+    <style name="TranslucentBarsStyle">
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:fitsSystemWindows">false</item>
+    </style>
+    
+</resources>

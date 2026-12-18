@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="true"
+    android:shareInterpolator="false">
+    
+    <!-- Main horizontal slide -->
+    <translate
+        android:duration="500"
+        android:fromXDelta="100%p"
+        android:toXDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Parallax depth effect with scale -->
+    <scale
+        android:duration="500"
+        android:fromXScale="0.85"
+        android:fromYScale="0.85"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Fade transition for depth -->
+    <alpha
+        android:duration="450"
+        android:startOffset="50"
+        android:fromAlpha="0.3"
+        android:toAlpha="1.0"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Subtle rotation for 3D perspective -->
+    <rotate
+        android:duration="400"
+        android:fromDegrees="8"
+        android:toDegrees="0"
+        android:pivotX="20%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Overshoot for momentum -->
+    <translate
+        android:duration="200"
+        android:startOffset="500"
+        android:fromXDelta="0%p"
+        android:toXDelta="-2%p"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Settle back -->
+    <translate
+        android:duration="150"
+        android:startOffset="700"
+        android:fromXDelta="-2%p"
+        android:toXDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Final scale adjustment for perfect positioning -->
+    <scale
+        android:duration="200"
+        android:startOffset="650"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="1.01"
+        android:toYScale="1.01"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <scale
+        android:duration="150"
+        android:startOffset="850"
+        android:fromXScale="1.01"
+        android:fromYScale="1.01"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+        
+</set>

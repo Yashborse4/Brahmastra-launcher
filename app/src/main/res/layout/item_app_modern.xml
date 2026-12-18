@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="@dimen/spacing_sm"
+    android:layout_margin="@dimen/spacing_xs"
+    android:background="@drawable/app_item_background_modern"
+    android:focusable="true"
+    android:clickable="true"
+    android:minWidth="@dimen/min_touch_target"
+    android:minHeight="@dimen/min_touch_target">
+
+    <!-- App Icon Container -->
+    <FrameLayout
+        android:id="@+id/iconContainer"
+        android:layout_width="@dimen/app_icon_size_large"
+        android:layout_height="@dimen/app_icon_size_large"
+        android:elevation="@dimen/elevation_2"
+        android:layout_marginBottom="@dimen/spacing_sm">
+
+        <ImageView
+            android:id="@+id/appIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="@dimen/spacing_sm"
+            android:scaleType="centerInside"
+            android:contentDescription="App icon"
+            tools:src="@drawable/ic_launcher_foreground" />
+
+    </FrameLayout>
+
+    <!-- App Name -->
+    <TextView
+        android:id="@+id/appName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="80dp"
+        android:textSize="@dimen/text_size_sm"
+        android:textColor="@color/onSurface"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:lineSpacingMultiplier="1.1"
+        tools:text="App Name" />
+
+</LinearLayout>

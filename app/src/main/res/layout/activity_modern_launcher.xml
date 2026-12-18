@@ -1,0 +1,526 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/coordinatorLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/background"
+    android:fitsSystemWindows="true"
+    tools:context=".ModernLauncherActivity">
+
+    <!-- Wallpaper Background - Fixed: ensured proper scaling and visibility -->
+    <ImageView
+        android:id="@+id/wallpaperImageView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:adjustViewBounds="false"
+        android:src="@drawable/custom_wallpaper"
+        android:visibility="visible"
+        android:contentDescription="Wallpaper background" />
+
+    <!-- Scrim for better readability -->
+    <View
+        android:id="@+id/scrimView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scrim_light"
+        android:visibility="gone" />
+
+    <!-- Main Content Container -->
+    <LinearLayout
+        android:id="@+id/mainContentContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Transparent Toolbar with Menu -->
+        <androidx.appcompat.widget.Toolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@android:color/transparent"
+            app:popupTheme="@style/ThemeOverlay.AppCompat.Dark"
+            app:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
+            app:titleTextColor="@color/primary_text" />
+
+        <!-- Content Container -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp">
+
+            <!-- Top At-a-Glance Glass Pill -->
+            <LinearLayout
+                android:id="@+id/atAGlancePill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bento_glass_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp">
+
+                <TextView
+                    android:id="@+id/dayDisplay"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.06"
+                    android:textColor="@color/primary_text"
+                    android:textSize="13sp"
+                    tools:text="FRIDAY" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="6dp"
+                    android:text="•"
+                    android:textColor="@color/secondary_text"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/dateDisplay"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:textColor="@color/primary_text"
+                    android:textSize="13sp"
+                    tools:text="December 18, 2026" />
+
+                <TextView
+                    android:id="@+id/textAtAGlanceBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:text="Kiosk Active"
+                    android:textColor="#A7F3D0"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- 2-Column Material 3 Expressive Bento Hero Row -->
+            <LinearLayout
+                android:id="@+id/bentoHeroRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <!-- Left Expressive Clock Card -->
+                <LinearLayout
+                    android:id="@+id/timeContainer"
+                    android:layout_width="0dp"
+                    android:layout_height="148dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bento_glass_card"
+                    android:gravity="center_vertical"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:id="@+id/timeDisplay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:letterSpacing="-0.02"
+                        android:shadowColor="@color/glass_shadow"
+                        android:shadowDx="0"
+                        android:shadowDy="3"
+                        android:shadowRadius="6"
+                        android:textColor="@color/primary_text"
+                        android:textSize="44sp"
+                        android:textStyle="bold"
+                        tools:text="09:30" />
+
+                    <TextView
+                        android:id="@+id/textClockSubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFamily="sans-serif"
+                        android:text="Tap to open apps"
+                        android:textColor="@color/secondary_text"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Right Brahmastra Shield Bento Card -->
+                <LinearLayout
+                    android:id="@+id/shieldBentoCard"
+                    android:layout_width="0dp"
+                    android:layout_height="148dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bento_shield_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Brahmastra Shield"
+                        android:textColor="#E9DDFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/textShieldAdminStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="sans-serif"
+                        android:text="• Device Admin: Checking"
+                        android:textColor="@color/primary_text"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/textShieldProtectorStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:fontFamily="sans-serif"
+                        android:text="• Lock Guard: Checking"
+                        android:textColor="@color/primary_text"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bento_glass_pill"
+                        android:fontFamily="sans-serif-medium"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="4dp"
+                        android:text="Customize Tiles"
+                        android:textColor="@color/primary_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Compact Device & Security Telemetry Pill -->
+            <LinearLayout
+                android:id="@+id/telemetryPill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bento_glass_pill"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="9dp">
+
+                <TextView
+                    android:id="@+id/textTelemetryBattery"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Battery --%"
+                    android:textColor="@color/primary_text"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/textTelemetryWifi"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="Wi-Fi: Locked"
+                    android:textColor="#FCA5A5"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/textTelemetryBluetooth"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="BT: Locked"
+                    android:textColor="#FCA5A5"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <!-- Widget Area / Home Screen Content -->
+            <FrameLayout
+                android:id="@+id/homeContentArea"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:layout_marginTop="12dp">
+
+                <!-- Quick Access Apps Grid (Customizable Home Tiles) -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/quickAccessRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    tools:listitem="@layout/item_quick_access_app"
+                    tools:itemCount="8" />
+
+                <!-- Legacy Date and Time Widget (kept hidden for compatibility) -->
+                <LinearLayout
+                    android:id="@+id/dateTimeWidget"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="@dimen/widget_padding"
+                    android:background="@drawable/widget_background"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/timeText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="@dimen/text_size_display"
+                        android:textColor="@color/onSurface"
+                        android:fontFamily="sans-serif-light"
+                        tools:text="10:30" />
+
+                    <TextView
+                        android:id="@+id/dateText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textSize="@dimen/text_size_lg"
+                        android:textColor="@color/onSurfaceVariant"
+                        android:fontFamily="sans-serif"
+                        android:layout_marginTop="@dimen/spacing_xs"
+                        tools:text="Monday, December 18" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Floating Pill Search Bar -->
+            <LinearLayout
+                android:id="@+id/homeSearchPill"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bento_glass_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="18dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:alpha="0.85"
+                    android:contentDescription="Search"
+                    android:src="@drawable/ic_search"
+                    app:tint="@color/primary_text" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:fontFamily="sans-serif"
+                    android:text="Search authorized apps..."
+                    android:textColor="@color/secondary_text"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <!-- Floating Glass Dock Container -->
+            <androidx.cardview.widget.CardView
+                android:id="@+id/dockContainer"
+                android:layout_width="match_parent"
+                android:layout_height="64dp"
+                android:layout_marginBottom="18dp"
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="32dp"
+                app:cardElevation="0dp">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/dockRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bento_glass_pill"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:paddingHorizontal="@dimen/dock_padding"
+                    android:paddingVertical="6dp"
+                    tools:itemCount="5"
+                    tools:listitem="@layout/item_dock_app" />
+
+            </androidx.cardview.widget.CardView>
+
+        </LinearLayout> <!-- End of Content Container -->
+    </LinearLayout> <!-- End of Main Content Container -->
+
+    <!-- App Drawer Bottom Sheet -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:id="@+id/appDrawerCoordinator"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:layout_anchor="@+id/wallpaperImageView"
+        app:layout_anchorGravity="center">
+
+        <!-- Backdrop Blur Scrim for enhanced glassmorphism effect -->
+        <View
+            android:id="@+id/appDrawerScrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0"
+            android:background="@color/backdrop_blur"
+            android:visibility="gone" />
+
+        <!-- Main App Drawer Container -->
+        <LinearLayout
+            android:id="@+id/appDrawerContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/app_drawer_background"
+            android:minHeight="@dimen/app_drawer_peek_height"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/spacing_lg"
+            app:behavior_hideable="false"
+            app:behavior_peekHeight="@dimen/bottom_sheet_peek_height_small"
+            app:behavior_skipCollapsed="true"
+            app:layout_behavior="@string/bottom_sheet_behavior">
+
+            <!-- ✅ Fix #5: Use Material's BottomSheetDragHandleView for better functionality -->
+            <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+                android:id="@+id/dragHandle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="@dimen/spacing_sm"
+                android:layout_marginBottom="@dimen/spacing_md" />
+
+            <!-- App Drawer Content -->
+            <LinearLayout
+                android:id="@+id/appDrawerContent"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/spacing_xxxl"
+                android:orientation="vertical"
+                android:paddingTop="@dimen/spacing_md">
+
+                <!-- App Drawer Header -->
+                <LinearLayout
+                    android:id="@+id/appDrawerHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/spacing_md"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/spacing_lg"
+                    android:paddingVertical="@dimen/spacing_sm">
+
+                    <!-- Visual separator line -->
+                    <View
+                        android:id="@+id/visualSeparator"
+                        android:layout_width="40dp"
+                        android:layout_height="3dp"
+                        android:layout_gravity="center"
+                        android:alpha="0.8"
+                        android:background="@drawable/drag_handle_background" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
+
+                    <!-- App count indicator -->
+                    <TextView
+                        android:id="@+id/appCountText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:alpha="0.8"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="All Apps"
+                        android:textColor="@color/onSurfaceVariant"
+                        android:textSize="@dimen/text_size_sm" />
+
+                </LinearLayout>
+
+                <!-- App Drawer Search -->
+                <FrameLayout
+                    android:id="@+id/appDrawerSearchContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/search_bar_height"
+                    android:layout_marginHorizontal="@dimen/spacing_lg"
+                    android:layout_marginBottom="@dimen/spacing_lg"
+                    android:background="@drawable/app_drawer_search_background"
+                    android:elevation="@dimen/elevation_2">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="@dimen/search_bar_padding">
+
+                        <ImageView
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:src="@drawable/ic_search_24"
+                            app:tint="@color/onSurfaceVariant" />
+
+                        <EditText
+                            android:id="@+id/appDrawerSearchEditText"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="@dimen/spacing_md"
+                            android:layout_weight="1"
+                            android:background="@android:color/transparent"
+                            android:fontFamily="sans-serif"
+                            android:hint="Search apps..."
+                            android:imeOptions="actionSearch"
+                            android:inputType="text"
+                            android:maxLines="1"
+                            android:textColor="@color/onSurface"
+                            android:textColorHint="@color/onSurfaceVariant"
+                            android:textSize="@dimen/text_size_lg" />
+
+                        <ImageView
+                            android:id="@+id/clearSearchIcon"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:background="?android:attr/selectableItemBackgroundBorderless"
+                            android:padding="@dimen/spacing_xs"
+                            android:src="@drawable/ic_close_24"
+                            android:visibility="gone"
+                            app:tint="@color/onSurfaceVariant" />
+
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- Apps Grid -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/appsRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipToPadding="false"
+                    android:minHeight="400dp"
+                    android:nestedScrollingEnabled="false"
+                    android:overScrollMode="never"
+                    android:paddingHorizontal="@dimen/grid_padding"
+                    android:paddingBottom="@dimen/navigation_bar_height"
+                    tools:itemCount="20"
+                    tools:listitem="@layout/item_app_modern" />
+
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

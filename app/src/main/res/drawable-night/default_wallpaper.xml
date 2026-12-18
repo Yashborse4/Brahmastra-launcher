@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Base gradient -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:startColor="@color/background"
+                android:centerColor="@color/surfaceVariant"
+                android:endColor="@color/outline"
+                android:type="linear" />
+        </shape>
+    </item>
+    
+    <!-- Subtle texture overlay -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="45"
+                android:startColor="#11E5E5E5"
+                android:centerColor="#00E5E5E5"
+                android:endColor="#11E5E5E5"
+                android:type="linear" />
+        </shape>
+    </item>
+    
+    <!-- Radial highlight for depth -->
+    <item android:gravity="center">
+        <shape android:shape="oval">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="40%"
+                android:centerColor="#08E5E5E5"
+                android:endColor="#00E5E5E5" />
+            <size 
+                android:width="800dp" 
+                android:height="800dp" />
+        </shape>
+    </item>
+</layer-list>

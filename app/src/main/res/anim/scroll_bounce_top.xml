@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="false"
+    android:shareInterpolator="false">
+    
+    <!-- Bounce up when hitting top -->
+    <translate
+        android:duration="200"
+        android:fromYDelta="0%p"
+        android:toYDelta="-3%p"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Elastic bounce back -->
+    <translate
+        android:duration="300"
+        android:startOffset="200"
+        android:fromYDelta="-3%p"
+        android:toYDelta="1%p"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Settle to original position -->
+    <translate
+        android:duration="150"
+        android:startOffset="500"
+        android:fromYDelta="1%p"
+        android:toYDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Subtle scale effect for bounce -->
+    <scale
+        android:duration="200"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="1.02"
+        android:toYScale="0.98"
+        android:pivotX="50%"
+        android:pivotY="0%"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Scale back to normal -->
+    <scale
+        android:duration="450"
+        android:startOffset="200"
+        android:fromXScale="1.02"
+        android:fromYScale="0.98"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="0%"
+        android:interpolator="@android:interpolator/overshoot" />
+        
+</set>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    
+    <!-- Shadow layer -->
+    <item android:top="4dp" android:start="2dp" android:end="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <solid android:color="#20000000" />
+        </shape>
+    </item>
+    
+    <!-- Main card background with glassmorphism effect -->
+    <item android:bottom="4dp" android:start="2dp" android:end="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient
+                android:startColor="#40FFFFFF"
+                android:centerColor="#30FFFFFF"
+                android:endColor="#20FFFFFF"
+                android:angle="135"
+                android:type="linear" />
+            <stroke
+                android:width="1dp"
+                android:color="#30FFFFFF" />
+        </shape>
+    </item>
+    
+    <!-- Inner glow effect -->
+    <item android:bottom="5dp" android:start="3dp" android:end="3dp" android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="23dp" />
+            <gradient
+                android:startColor="#15FFFFFF"
+                android:centerColor="#08FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:angle="45"
+                android:type="linear" />
+        </shape>
+    </item>
+    
+</layer-list>

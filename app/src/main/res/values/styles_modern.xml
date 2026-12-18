@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Modern Button Styles -->
+    <style name="ModernButton" parent="Widget.AppCompat.Button">
+        <item name="android:layout_height">@dimen/min_touch_target</item>
+        <item name="android:textSize">@dimen/text_size_md</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:elevation">@dimen/elevation_2</item>
+        <item name="android:stateListAnimator">@animator/button_elevation</item>
+    </style>
+
+    <style name="ModernButton.Filled" parent="ModernButton">
+        <item name="backgroundTint">@color/primary</item>
+        <item name="android:textColor">@color/onPrimary</item>
+    </style>
+
+    <style name="ModernButton.Outlined" parent="Widget.AppCompat.Button.Borderless.Colored">
+        <item name="android:layout_height">@dimen/min_touch_target</item>
+        <item name="android:textSize">@dimen/text_size_md</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <style name="ModernButton.Text" parent="Widget.AppCompat.Button.Borderless">
+        <item name="android:layout_height">@dimen/min_touch_target</item>
+        <item name="android:textSize">@dimen/text_size_md</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
+    <!-- Modern Card Styles -->
+    <style name="ModernCard" parent="CardView">
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardElevation">@dimen/card_elevation</item>
+        <item name="cardBackgroundColor">@color/launcher_card_surface_variant</item>
+        <item name="android:layout_margin">@dimen/card_margin</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <style name="ModernCard.Filled" parent="CardView">
+        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardBackgroundColor">@color/launcher_card_surface</item>
+        <item name="android:layout_margin">@dimen/card_margin</item>
+    </style>
+
+    <!-- Modern Text Styles -->
+    <style name="ModernText" parent="Widget.AppCompat.TextView">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/onSurface</item>
+        <item name="android:lineSpacingMultiplier">1.2</item>
+    </style>
+
+    <style name="ModernText.DisplayLarge" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_display</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="ModernText.HeadlineLarge" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_xxxl</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="ModernText.TitleLarge" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_xxl</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="ModernText.TitleMedium" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_lg</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="ModernText.BodyLarge" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_lg</item>
+        <item name="android:lineHeight">@dimen/line_height_md</item>
+    </style>
+
+    <style name="ModernText.BodyMedium" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_md</item>
+        <item name="android:lineHeight">@dimen/line_height_md</item>
+    </style>
+
+    <style name="ModernText.LabelLarge" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_md</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="ModernText.LabelMedium" parent="ModernText">
+        <item name="android:textSize">@dimen/text_size_sm</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- Search Bar Style -->
+    <style name="ModernSearchBar">
+        <item name="android:layout_height">@dimen/search_bar_height</item>
+        <item name="android:layout_margin">@dimen/search_bar_margin</item>
+        <item name="android:padding">@dimen/search_bar_padding</item>
+        <item name="android:background">@drawable/search_bar_background</item>
+        <item name="android:elevation">@dimen/elevation_3</item>
+    </style>
+
+    <!-- App Icon Container -->
+    <style name="ModernAppIconContainer">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:padding">@dimen/spacing_sm</item>
+        <item name="android:background">@drawable/app_icon_ripple</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+    </style>
+
+    <!-- Dock Style -->
+    <style name="ModernDock">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/dock_height</item>
+        <item name="android:background">@drawable/dock_background</item>
+        <item name="android:elevation">@dimen/elevation_8</item>
+        <item name="android:paddingHorizontal">@dimen/dock_padding</item>
+        <item name="android:paddingVertical">@dimen/spacing_md</item>
+    </style>
+
+    <!-- Bottom Sheet Style -->
+    <style name="ModernBottomSheetDialog" parent="Widget.Design.BottomSheet.Modal">
+        <item name="android:background">@color/surface</item>
+    </style>
+
+    <style name="BottomSheetShape" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/bottom_sheet_corner_radius</item>
+        <item name="cornerSizeTopRight">@dimen/bottom_sheet_corner_radius</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <!-- Launcher Theme -->
+    <style name="LauncherTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">@color/onPrimary</item>
+        <item name="colorPrimaryContainer">@color/primaryContainer</item>
+        <item name="colorOnPrimaryContainer">@color/onPrimaryContainer</item>
+        
+        <item name="colorSecondary">@color/secondary</item>
+        <item name="colorOnSecondary">@color/onSecondary</item>
+        <item name="colorSecondaryContainer">@color/secondaryContainer</item>
+        <item name="colorOnSecondaryContainer">@color/onSecondaryContainer</item>
+        
+        <item name="colorTertiary">@color/tertiary</item>
+        <item name="colorOnTertiary">@color/onTertiary</item>
+        <item name="colorTertiaryContainer">@color/tertiaryContainer</item>
+        <item name="colorOnTertiaryContainer">@color/onTertiaryContainer</item>
+        
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/onSurface</item>
+        <item name="colorSurfaceVariant">@color/surfaceVariant</item>
+        <item name="colorOnSurfaceVariant">@color/onSurfaceVariant</item>
+        
+        <item name="android:colorBackground">@color/background</item>
+        <item name="colorOnBackground">@color/onBackground</item>
+        
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/onError</item>
+        <item name="colorErrorContainer">@color/errorContainer</item>
+        <item name="colorOnErrorContainer">@color/onErrorContainer</item>
+        
+        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutlineVariant">@color/outlineVariant</item>
+
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowTranslucentStatus">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+</resources>

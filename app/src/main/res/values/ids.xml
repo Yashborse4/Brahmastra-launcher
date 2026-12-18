@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Animation tag IDs -->
+    <item name="glow_animator" type="id" />
+    <item name="shimmer_animator" type="id" />
+    <item name="pulse_animator" type="id" />
+    <item name="theme_transition" type="id" />
+    <item name="spring_animator" type="id" />
+</resources>

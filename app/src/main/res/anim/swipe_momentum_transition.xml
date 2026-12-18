@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="true"
+    android:shareInterpolator="false">
+    
+    <!-- Main swipe translation with momentum -->
+    <translate
+        android:duration="450"
+        android:fromXDelta="100%p"
+        android:toXDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Overshoot for momentum feel -->
+    <translate
+        android:duration="200"
+        android:startOffset="450"
+        android:fromXDelta="0%p"
+        android:toXDelta="-3%p"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Settle back -->
+    <translate
+        android:duration="150"
+        android:startOffset="650"
+        android:fromXDelta="-3%p"
+        android:toXDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Parallax fade effect -->
+    <alpha
+        android:duration="400"
+        android:startOffset="50"
+        android:fromAlpha="0.2"
+        android:toAlpha="1.0"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Dynamic scale for depth -->
+    <scale
+        android:duration="450"
+        android:fromXScale="0.9"
+        android:fromYScale="0.9"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="0%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Slight rotation for natural movement -->
+    <rotate
+        android:duration="300"
+        android:fromDegrees="2"
+        android:toDegrees="0"
+        android:pivotX="0%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+        
+</set>

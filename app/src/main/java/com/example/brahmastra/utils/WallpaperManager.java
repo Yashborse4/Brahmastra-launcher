@@ -1,0 +1,540 @@
+package com.example.brahmastra.utils;
+
+import android.Manifest;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Environment;
+import android.util.Log;
+import androidx.core.app.ActivityCompat;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.ImageView;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+
+/**
+ * WallpaperManager - Handles wallpaper loading, customization, and animations
+ * Features:
+ * - Load wallpapers from internal storage (Downloads/Wallpaper.jpg/png)
+ * - Smooth fade-in and slide animations
+ * - Automatic wallpaper detection and loading
+ * - Fallback to default backgrounds
+ * - Memory-efficient bitmap handling
+ */
+public class WallpaperManager {
+    
+    private static final String TAG = "WallpaperManager";
+    private static final String PREFS_NAME = "WallpaperPrefs";
+    private static final String KEY_LAST_WALLPAPER_PATH = "last_wallpaper_path";
+    private static final String KEY_WALLPAPER_TIMESTAMP = "wallpaper_timestamp";
+    
+    // Wallpaper file locations
+    private static final String WALLPAPER_DIR = "Download";
+    private static final String[] WALLPAPER_FILENAMES = {
+        "wallpaper.jpg",
+        "wallpaper.png",
+        "wallpaper.jpeg",
+        "wallpaper.webp",
+        "wallpaper.bmp",
+        "Wallpaper.jpg",
+        "Wallpaper.png",
+        "Wallpaper.jpeg",
+        "Wallpaper.webp",
+        "Wallpaper.bmp",
+        "WALLPAPER.JPG",
+        "WALLPAPER.PNG",
+        "WALLPAPER.JPEG",
+        "WALLPAPER.WEBP",
+        "WALLPAPER.BMP"
+    };
+    
+    // Animation constants
+    private static final int FADE_DURATION = 800;
+    private static final int SLIDE_DURATION = 600;
+    
+    private Context context;
+    private SharedPreferences preferences;
+    
+    public WallpaperManager(Context context) {
+        this.context = context;
+        this.preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+    
+    /**
+     * Load wallpaper with smooth animation
+     * @param backgroundImageView The ImageView to apply wallpaper to
+     * @param animationType Animation type: "fade" or "slide"
+     */
+    public void loadWallpaperWithAnimation(ImageView backgroundImageView, String animationType) {
+        if (backgroundImageView == null) {
+            Log.e(TAG, "ImageView is null, cannot load wallpaper");
+            return;
+        }
+        
+        // Ensure ImageView is visible and properly configured
+        ensureImageViewConfiguration(backgroundImageView);
+        
+        // First try to load custom wallpaper
+        File wallpaperFile = findWallpaperFile();
+        
+        if (wallpaperFile != null && wallpaperFile.exists()) {
+            Log.d(TAG, "Loading custom wallpaper: " + wallpaperFile.getPath());
+            loadCustomWallpaper(backgroundImageView, wallpaperFile, animationType);
+        } else {
+            Log.d(TAG, "No custom wallpaper found, using default");
+            loadDefaultWallpaper(backgroundImageView, animationType);
+        }
+    }
+    
+    /**
+     * Load wallpaper without animation (for initial load)
+     */
+    public void loadWallpaper(ImageView backgroundImageView) {
+        if (backgroundImageView == null) {
+            Log.e(TAG, "ImageView is null, cannot load wallpaper");
+            return;
+        }
+        
+        // Ensure ImageView is visible and properly configured
+        ensureImageViewConfiguration(backgroundImageView);
+        
+        File wallpaperFile = findWallpaperFile();
+        
+        if (wallpaperFile != null && wallpaperFile.exists()) {
+            loadCustomWallpaperDirect(backgroundImageView, wallpaperFile);
+        } else {
+            loadDefaultWallpaperDirect(backgroundImageView);
+        }
+    }
+    
+    /**
+     * Check if wallpaper has changed since last load
+     */
+    public boolean hasWallpaperChanged() {
+        File wallpaperFile = findWallpaperFile();
+        
+        if (wallpaperFile == null || !wallpaperFile.exists()) {
+            // No wallpaper file exists, check if we had one before
+            String lastPath = preferences.getString(KEY_LAST_WALLPAPER_PATH, "");
+            return !lastPath.isEmpty();
+        }
+        
+        String currentPath = wallpaperFile.getAbsolutePath();
+        long currentTimestamp = wallpaperFile.lastModified();
+        
+        String lastPath = preferences.getString(KEY_LAST_WALLPAPER_PATH, "");
+        long lastTimestamp = preferences.getLong(KEY_WALLPAPER_TIMESTAMP, 0);
+        
+        boolean changed = !currentPath.equals(lastPath) || currentTimestamp != lastTimestamp;
+        
+        if (changed) {
+            // Update preferences
+            preferences.edit()
+                .putString(KEY_LAST_WALLPAPER_PATH, currentPath)
+                .putLong(KEY_WALLPAPER_TIMESTAMP, currentTimestamp)
+                .apply();
+        }
+        
+        return changed;
+    }
+    
+    /**
+     * Find wallpaper file in Downloads directory
+     */
+    private File findWallpaperFile() {
+        // FIX: Use StoragePermissionHelper for proper Android version handling
+        if (!StoragePermissionHelper.hasStoragePermission(context)) {
+            Log.w(TAG, "Storage permission not granted - cannot access wallpaper files");
+            return null;
+        }
+        
+        try {
+            File downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            
+            if (!downloadDir.exists()) {
+                Log.w(TAG, "Downloads directory does not exist");
+                return null;
+            }
+            
+            // Try each possible filename
+            for (String filename : WALLPAPER_FILENAMES) {
+                File wallpaperFile = new File(downloadDir, filename);
+                if (wallpaperFile.exists() && wallpaperFile.canRead()) {
+                    Log.d(TAG, "Found wallpaper: " + wallpaperFile.getPath());
+                    return wallpaperFile;
+                }
+            }
+            
+            Log.d(TAG, "No wallpaper file found in Downloads directory");
+            return null;
+            
+        } catch (Exception e) {
+            Log.e(TAG, "Error finding wallpaper file", e);
+            return null;
+        }
+    }
+    
+    /**
+     * Load custom wallpaper with animation
+     */
+    private void loadCustomWallpaper(ImageView imageView, File wallpaperFile, String animationType) {
+        try {
+            // Load bitmap efficiently
+            Bitmap wallpaperBitmap = loadBitmapFromFile(wallpaperFile);
+            
+            if (wallpaperBitmap != null) {
+                if ("slide".equals(animationType)) {
+                    applyWallpaperWithSlideAnimation(imageView, wallpaperBitmap);
+                } else {
+                    applyWallpaperWithFadeAnimation(imageView, wallpaperBitmap);
+                }
+            } else {
+                Log.w(TAG, "Failed to load bitmap from file");
+                loadDefaultWallpaper(imageView, animationType);
+            }
+            
+        } catch (Exception e) {
+            Log.e(TAG, "Error loading custom wallpaper", e);
+            loadDefaultWallpaper(imageView, animationType);
+        }
+    }
+    
+    /**
+     * Load custom wallpaper without animation
+     */
+    private void loadCustomWallpaperDirect(ImageView imageView, File wallpaperFile) {
+        try {
+            Bitmap wallpaperBitmap = loadBitmapFromFile(wallpaperFile);
+            
+            if (wallpaperBitmap != null) {
+                // Center-crop to screen before applying
+                Bitmap cropped = centerCropToScreen(wallpaperBitmap);
+                imageView.setImageBitmap(cropped != null ? cropped : wallpaperBitmap);
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+                imageView.setAlpha(1.0f); // Ensure full opacity
+                imageView.setVisibility(android.view.View.VISIBLE);
+                imageView.invalidate(); // Force redraw
+                imageView.requestLayout(); // Force layout update
+                Log.d(TAG, "Custom wallpaper applied directly - Size: " + wallpaperBitmap.getWidth() + "x" + wallpaperBitmap.getHeight());
+            } else {
+                Log.w(TAG, "Failed to load bitmap, using default");
+                loadDefaultWallpaperDirect(imageView);
+            }
+            
+        } catch (Exception e) {
+            Log.e(TAG, "Error loading custom wallpaper directly", e);
+            loadDefaultWallpaperDirect(imageView);
+        }
+    }
+    
+    /**
+     * Load default wallpaper with animation
+     */
+    private void loadDefaultWallpaper(ImageView imageView, String animationType) {
+        // Get default wallpaper from preferences or use built-in default
+        SharedPreferences prefs = context.getSharedPreferences("BrahmastraPrefs", Context.MODE_PRIVATE);
+        String defaultType = prefs.getString("background_image", "default");
+        
+        int drawableRes;
+        switch (defaultType) {
+            case "dark":
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_dark;
+                break;
+            case "light":
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_light;
+                break;
+            default:
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_default;
+                break;
+        }
+        
+        if ("slide".equals(animationType)) {
+            applyDefaultWallpaperWithSlideAnimation(imageView, drawableRes);
+        } else {
+            applyDefaultWallpaperWithFadeAnimation(imageView, drawableRes);
+        }
+    }
+    
+    /**
+     * Load default wallpaper without animation
+     */
+    private void loadDefaultWallpaperDirect(ImageView imageView) {
+        SharedPreferences prefs = context.getSharedPreferences("BrahmastraPrefs", Context.MODE_PRIVATE);
+        String defaultType = prefs.getString("background_image", "default");
+        
+        int drawableRes;
+        switch (defaultType) {
+            case "dark":
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_dark;
+                break;
+            case "light":
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_light;
+                break;
+            default:
+                drawableRes = com.example.brahmastra.R.drawable.home_bg_default;
+                break;
+        }
+        
+        imageView.setImageResource(drawableRes);
+        imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+        imageView.setAlpha(1.0f); // Ensure full opacity
+        imageView.setVisibility(android.view.View.VISIBLE);
+        imageView.invalidate(); // Force redraw
+        imageView.requestLayout(); // Force layout update
+        Log.d(TAG, "Default wallpaper applied: " + defaultType);
+    }
+    
+    /**
+     * Load bitmap from file with memory efficiency
+     */
+    private Bitmap loadBitmapFromFile(File file) {
+        try {
+            // First decode with inJustDecodeBounds=true to check dimensions
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            
+            FileInputStream fis = new FileInputStream(file);
+            BitmapFactory.decodeStream(fis, null, options);
+            fis.close();
+            
+            // Calculate inSampleSize for memory efficiency using actual screen size
+            int reqWidth = context.getResources().getDisplayMetrics().widthPixels;
+            int reqHeight = context.getResources().getDisplayMetrics().heightPixels;
+            options.inSampleSize = calculateInSampleSize(options, reqWidth, reqHeight);
+            
+            // Decode bitmap with inSampleSize set
+            options.inJustDecodeBounds = false;
+            options.inPreferredConfig = Bitmap.Config.RGB_565; // Use less memory
+            
+            fis = new FileInputStream(file);
+            Bitmap bitmap = BitmapFactory.decodeStream(fis, null, options);
+            fis.close();
+            
+            return bitmap;
+            
+        } catch (IOException | OutOfMemoryError e) {
+            Log.e(TAG, "Error loading bitmap from file", e);
+            return null;
+        }
+    }
+    
+    /**
+     * Calculate sample size for bitmap loading
+     */
+    private int calculateInSampleSize(BitmapFactory.Options options, int reqWidth, int reqHeight) {
+        final int height = options.outHeight;
+        final int width = options.outWidth;
+        int inSampleSize = 1;
+        
+        if (height > reqHeight || width > reqWidth) {
+            final int halfHeight = height / 2;
+            final int halfWidth = width / 2;
+            
+            while ((halfHeight / inSampleSize) >= reqHeight
+                    && (halfWidth / inSampleSize) >= reqWidth) {
+                inSampleSize *= 2;
+            }
+        }
+        
+        return inSampleSize;
+    }
+    
+    /**
+     * Center-crop a bitmap to match the current screen size
+     */
+    private Bitmap centerCropToScreen(Bitmap src) {
+        try {
+            if (src == null) return null;
+            int sw = context.getResources().getDisplayMetrics().widthPixels;
+            int sh = context.getResources().getDisplayMetrics().heightPixels;
+            if (sw <= 0 || sh <= 0) return src;
+            float scale = Math.max((float) sw / src.getWidth(), (float) sh / src.getHeight());
+            int newW = Math.max(1, Math.round(src.getWidth() * scale));
+            int newH = Math.max(1, Math.round(src.getHeight() * scale));
+            Bitmap scaled = Bitmap.createScaledBitmap(src, newW, newH, true);
+            int x = Math.max(0, (newW - sw) / 2);
+            int y = Math.max(0, (newH - sh) / 2);
+            int cropW = Math.min(sw, newW - x);
+            int cropH = Math.min(sh, newH - y);
+            Bitmap cropped = Bitmap.createBitmap(scaled, x, y, cropW, cropH);
+            if (scaled != src && !scaled.isRecycled()) {
+                // Optionally recycle intermediate bitmap to save memory
+                // scaled.recycle(); // Avoid recycling as it may be used elsewhere
+            }
+            return cropped;
+        } catch (OutOfMemoryError e) {
+            Log.e(TAG, "OOM during centerCropToScreen", e);
+            return src;
+        } catch (Exception e) {
+            Log.e(TAG, "Error during centerCropToScreen", e);
+            return src;
+        }
+    }
+    
+    /**
+     * Apply wallpaper with fade animation
+     */
+    private void applyWallpaperWithFadeAnimation(ImageView imageView, Bitmap bitmap) {
+        // Ensure visibility first
+        imageView.setVisibility(android.view.View.VISIBLE);
+        
+        // Create fade out animation
+        ObjectAnimator fadeOut = ObjectAnimator.ofFloat(imageView, "alpha", 1.0f, 0.0f);
+        fadeOut.setDuration(FADE_DURATION / 2);
+        fadeOut.setInterpolator(new AccelerateInterpolator());
+        
+        fadeOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                // Set new wallpaper
+                Bitmap cropped = centerCropToScreen(bitmap);
+                imageView.setImageBitmap(cropped != null ? cropped : bitmap);
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+                imageView.invalidate(); // Force redraw
+                imageView.requestLayout(); // Force layout update
+                
+                // Create fade in animation
+                ObjectAnimator fadeIn = ObjectAnimator.ofFloat(imageView, "alpha", 0.0f, 1.0f);
+                fadeIn.setDuration(FADE_DURATION / 2);
+                fadeIn.setInterpolator(new DecelerateInterpolator());
+                fadeIn.start();
+                
+                Log.d(TAG, "Wallpaper fade animation completed");
+            }
+        });
+        
+        fadeOut.start();
+    }
+    
+    /**
+     * Apply default wallpaper with fade animation
+     */
+    private void applyDefaultWallpaperWithFadeAnimation(ImageView imageView, int drawableRes) {
+        // Ensure visibility first
+        imageView.setVisibility(android.view.View.VISIBLE);
+        
+        ObjectAnimator fadeOut = ObjectAnimator.ofFloat(imageView, "alpha", 1.0f, 0.0f);
+        fadeOut.setDuration(FADE_DURATION / 2);
+        fadeOut.setInterpolator(new AccelerateInterpolator());
+        
+        fadeOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                imageView.setImageResource(drawableRes);
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+                imageView.invalidate(); // Force redraw
+                imageView.requestLayout(); // Force layout update
+                
+                ObjectAnimator fadeIn = ObjectAnimator.ofFloat(imageView, "alpha", 0.0f, 1.0f);
+                fadeIn.setDuration(FADE_DURATION / 2);
+                fadeIn.setInterpolator(new DecelerateInterpolator());
+                fadeIn.start();
+                
+                Log.d(TAG, "Default wallpaper fade animation completed");
+            }
+        });
+        
+        fadeOut.start();
+    }
+    
+    /**
+     * Apply wallpaper with slide animation
+     */
+    private void applyWallpaperWithSlideAnimation(ImageView imageView, Bitmap bitmap) {
+        // Slide current wallpaper out to the left
+        ObjectAnimator slideOut = ObjectAnimator.ofFloat(imageView, "translationX", 0f, -imageView.getWidth());
+        slideOut.setDuration(SLIDE_DURATION);
+        slideOut.setInterpolator(new AccelerateInterpolator());
+        
+        slideOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                // Set new wallpaper and position it off-screen to the right
+                Bitmap cropped = centerCropToScreen(bitmap);
+                imageView.setImageBitmap(cropped != null ? cropped : bitmap);
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+                imageView.setTranslationX(imageView.getWidth());
+                
+                // Slide new wallpaper in from the right
+                ObjectAnimator slideIn = ObjectAnimator.ofFloat(imageView, "translationX", imageView.getWidth(), 0f);
+                slideIn.setDuration(SLIDE_DURATION);
+                slideIn.setInterpolator(new DecelerateInterpolator());
+                slideIn.start();
+            }
+        });
+        
+        slideOut.start();
+    }
+    
+    /**
+     * Apply default wallpaper with slide animation
+     */
+    private void applyDefaultWallpaperWithSlideAnimation(ImageView imageView, int drawableRes) {
+        ObjectAnimator slideOut = ObjectAnimator.ofFloat(imageView, "translationX", 0f, -imageView.getWidth());
+        slideOut.setDuration(SLIDE_DURATION);
+        slideOut.setInterpolator(new AccelerateInterpolator());
+        
+        slideOut.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                imageView.setImageResource(drawableRes);
+                imageView.setScaleType(ImageView.ScaleType.CENTER_CROP); // Crop from center to fill screen
+                imageView.setTranslationX(imageView.getWidth());
+                
+                ObjectAnimator slideIn = ObjectAnimator.ofFloat(imageView, "translationX", imageView.getWidth(), 0f);
+                slideIn.setDuration(SLIDE_DURATION);
+                slideIn.setInterpolator(new DecelerateInterpolator());
+                slideIn.start();
+            }
+        });
+        
+        slideOut.start();
+    }
+    
+    /**
+     * Refresh wallpaper if changed
+     */
+    public void refreshWallpaperIfChanged(ImageView imageView) {
+        if (hasWallpaperChanged()) {
+            Log.d(TAG, "Wallpaper changed, refreshing with fade animation");
+            loadWallpaperWithAnimation(imageView, "fade");
+        }
+    }
+    
+    /**
+     * Ensure ImageView is properly configured for wallpaper display
+     */
+    private void ensureImageViewConfiguration(ImageView imageView) {
+        try {
+            // Force visibility
+            imageView.setVisibility(android.view.View.VISIBLE);
+            
+            // Ensure proper scaling - crop from center to fill screen
+            imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            
+            // Ensure full opacity
+            imageView.setAlpha(1.0f);
+            
+            // Bring to back if possible (z-order)
+            if (imageView.getParent() instanceof android.view.ViewGroup) {
+                android.view.ViewGroup parent = (android.view.ViewGroup) imageView.getParent();
+                parent.removeView(imageView);
+                parent.addView(imageView, 0); // Add at index 0 to place at back
+            }
+            
+            Log.d(TAG, "ImageView configuration ensured - Visibility: VISIBLE, ScaleType: CENTER_CROP, Alpha: 1.0");
+        } catch (Exception e) {
+            Log.e(TAG, "Error ensuring ImageView configuration", e);
+        }
+    }
+}

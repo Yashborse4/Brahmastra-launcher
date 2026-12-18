@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    
+    <!-- Base frosted white glass layer with gradient -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="135"
+                android:startColor="@color/glass_surface_strong"
+                android:centerColor="@color/app_drawer_background"
+                android:endColor="@color/glass_surface_light"
+                android:type="linear" />
+            <corners 
+                android:topLeftRadius="28dp"
+                android:topRightRadius="28dp" />
+        </shape>
+    </item>
+    
+    <!-- Frost texture layer for glassmorphism effect -->
+    <item android:top="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@color/transparent_30"
+                android:centerColor="@color/glass_highlight"
+                android:endColor="@color/transparent_20"
+                android:angle="45"
+                android:centerX="0.2"
+                android:centerY="0.8"
+                android:type="radial"
+                android:gradientRadius="300dp" />
+            <corners 
+                android:topLeftRadius="27dp"
+                android:topRightRadius="27dp" />
+        </shape>
+    </item>
+    
+    <!-- Secondary frost pattern for depth -->
+    <item android:top="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@color/glass_inner_glow"
+                android:centerColor="@android:color/transparent"
+                android:endColor="@color/transparent_15"
+                android:angle="225"
+                android:centerX="0.8"
+                android:centerY="0.2"
+                android:type="radial"
+                android:gradientRadius="200dp" />
+            <corners 
+                android:topLeftRadius="26dp"
+                android:topRightRadius="26dp" />
+        </shape>
+    </item>
+    
+    <!-- Subtle border for definition -->
+    <item>
+        <shape android:shape="rectangle">
+            <stroke
+                android:width="1.5dp"
+                android:color="@color/glass_border" />
+            <corners 
+                android:topLeftRadius="28dp"
+                android:topRightRadius="28dp" />
+        </shape>
+    </item>
+    
+    <!-- Top highlight for premium glass effect -->
+    <item android:top="1dp" android:left="2dp" android:right="2dp" android:bottom="300dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@color/glass_highlight"
+                android:endColor="@android:color/transparent"
+                android:angle="270" />
+            <corners 
+                android:topLeftRadius="27dp"
+                android:topRightRadius="27dp" />
+        </shape>
+    </item>
+    
+    <!-- Bottom subtle shadow for depth -->
+    <item android:top="350dp" android:left="2dp" android:right="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@android:color/transparent"
+                android:endColor="@color/glass_shadow"
+                android:angle="270" />
+        </shape>
+    </item>
+    
+</layer-list>

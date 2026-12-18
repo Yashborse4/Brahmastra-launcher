@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="true"
+    android:shareInterpolator="false">
+    
+    <!-- Fade out current position -->
+    <alpha
+        android:duration="150"
+        android:fromAlpha="1.0"
+        android:toAlpha="0.3"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Scale down for movement preparation -->
+    <scale
+        android:duration="150"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="0.85"
+        android:toYScale="0.85"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Move to new position (placeholder - actual movement handled by code) -->
+    <translate
+        android:duration="400"
+        android:startOffset="150"
+        android:fromXDelta="0%p"
+        android:toXDelta="0%p"
+        android:fromYDelta="0%p"
+        android:toYDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Scale back up with overshoot -->
+    <scale
+        android:duration="300"
+        android:startOffset="550"
+        android:fromXScale="0.85"
+        android:fromYScale="0.85"
+        android:toXScale="1.05"
+        android:toYScale="1.05"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/overshoot" />
+    
+    <!-- Settle to normal scale -->
+    <scale
+        android:duration="200"
+        android:startOffset="850"
+        android:fromXScale="1.05"
+        android:fromYScale="1.05"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="50%"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Fade back to full visibility -->
+    <alpha
+        android:duration="300"
+        android:startOffset="550"
+        android:fromAlpha="0.3"
+        android:toAlpha="1.0"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+        
+</set>

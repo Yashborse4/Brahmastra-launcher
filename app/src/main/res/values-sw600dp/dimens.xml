@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default screen margins for tablets -->
+    <dimen name="activity_horizontal_margin">24dp</dimen>
+    <dimen name="activity_vertical_margin">24dp</dimen>
+    
+    <!-- Text sizes for tablets -->
+    <dimen name="text_size_small">16sp</dimen>
+    <dimen name="text_size_medium">18sp</dimen>
+    <dimen name="text_size_large">20sp</dimen>
+    <dimen name="text_size_xlarge">24sp</dimen>
+    <dimen name="text_size_title">28sp</dimen>
+    <dimen name="text_size_headline">32sp</dimen>
+    
+    <!-- Element sizes for tablets -->
+    <dimen name="icon_size_small">32dp</dimen>
+    <dimen name="icon_size_medium">48dp</dimen>
+    <dimen name="icon_size_large">64dp</dimen>
+    <dimen name="icon_size_xlarge">80dp</dimen>
+    
+    <!-- Padding and margins for tablets -->
+    <dimen name="spacing_tiny">6dp</dimen>
+    <dimen name="spacing_small">12dp</dimen>
+    <dimen name="spacing_medium">24dp</dimen>
+    <dimen name="spacing_large">32dp</dimen>
+    <dimen name="spacing_xlarge">48dp</dimen>
+    <dimen name="spacing_xxlarge">64dp</dimen>
+    
+    <!-- Component dimensions for tablets -->
+    <dimen name="card_corner_radius">20dp</dimen>
+    <dimen name="card_elevation">10dp</dimen>
+    <dimen name="button_corner_radius">10dp</dimen>
+    <dimen name="button_height">64dp</dimen>
+    
+    <!-- Login screen specific for tablets -->
+    <dimen name="login_logo_size">160dp</dimen>
+    <dimen name="login_card_width_percent">0.7</dimen>
+    <dimen name="login_card_max_width">700dp</dimen>
+    
+    <!-- App drawer specific for tablets -->
+    <dimen name="app_item_corner_radius">20dp</dimen>
+    <dimen name="app_item_spacing">12dp</dimen>
+    
+    <!-- Modern Launcher - App Icons -->
+    <dimen name="app_icon_size_small">56dp</dimen>
+    <dimen name="app_icon_size_medium">64dp</dimen>
+    <dimen name="app_icon_size_large">72dp</dimen>
+    <dimen name="app_icon_size_extra_large">80dp</dimen>
+
+    <!-- Modern Launcher - Dock -->
+    <dimen name="dock_height">96dp</dimen>
+    <dimen name="dock_app_icon_size">64dp</dimen>
+    <dimen name="dock_padding">24dp</dimen>
+    <dimen name="dock_margin">16dp</dimen>
+
+    <!-- Modern Launcher - Search Bar -->
+    <dimen name="search_bar_height">64dp</dimen>
+    <dimen name="search_bar_margin">24dp</dimen>
+    <dimen name="search_bar_padding">16dp</dimen>
+
+    <!-- Modern Launcher - Home Screen -->
+    <dimen name="home_screen_padding">24dp</dimen>
+    <dimen name="widget_margin">12dp</dimen>
+    <dimen name="widget_padding">16dp</dimen>
+
+    <!-- Modern Launcher - Grid Layout -->
+    <dimen name="grid_spacing">16dp</dimen>
+    <dimen name="grid_padding">24dp</dimen>
+
+    <!-- Modern Launcher - App Drawer -->
+    <dimen name="app_drawer_peek_height">96dp</dimen>
+    <dimen name="app_drawer_handle_width">40dp</dimen>
+    <dimen name="app_drawer_handle_height">5dp</dimen>
+</resources>

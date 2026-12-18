@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:gravity="center"
+    android:background="#FF2C2C2C">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Device Owner Launcher"
+        android:textSize="24sp"
+        android:textColor="#FFFFFF"
+        android:textAlignment="center"
+        android:layout_marginBottom="32dp"
+        android:fontFamily="sans-serif-medium" />
+
+    <TextView
+        android:id="@+id/status_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Loading status..."
+        android:textSize="16sp"
+        android:textColor="#CCCCCC"
+        android:layout_marginBottom="32dp"
+        android:padding="16dp"
+        android:background="#FF404040"
+        android:fontFamily="monospace" />
+
+    <Button
+        android:id="@+id/auth_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Authenticate and Go to App Drawer"
+        android:layout_marginBottom="16dp" />
+
+    <Button
+        android:id="@+id/hide_status_bar_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Hide Status Bar"
+        android:layout_marginBottom="8dp"
+        android:background="#FF4CAF50"
+        android:textColor="#FFFFFF"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/show_status_bar_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Show Status Bar"
+        android:layout_marginBottom="8dp"
+        android:background="#FFF44336"
+        android:textColor="#FFFFFF"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Lock Task Feature Set:"
+        android:textSize="14sp"
+        android:textColor="#CCCCCC"
+        android:layout_marginBottom="8dp" />
+
+    <Spinner
+        android:id="@+id/feature_set_spinner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="#FF404040"
+        android:padding="8dp" />
+
+    <Button
+        android:id="@+id/enable_lock_task_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Start Lock Task Mode"
+        android:layout_marginBottom="8dp"
+        android:background="#FF2196F3"
+        android:textColor="#FFFFFF"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/stop_lock_task_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Stop Lock Task Mode"
+        android:layout_marginBottom="8dp"
+        android:background="#FFFF9800"
+        android:textColor="#FFFFFF"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/enable_sticky_immersive_button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Enable Sticky Immersive"
+        android:layout_marginBottom="32dp"
+        android:background="#FF9C27B0"
+        android:textColor="#FFFFFF"
+        android:padding="16dp"
+        android:textSize="16sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Note: Status bar control requires device owner privileges.\nUse ADB command to provision this app as device owner."
+        android:textSize="12sp"
+        android:textColor="#FFAA66"
+        android:textAlignment="center"
+        android:layout_marginTop="16dp" />
+
+</LinearLayout>

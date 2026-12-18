@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="true"
+    android:shareInterpolator="false">
+    
+    <!-- Main slide up animation with custom cubic-bezier equivalent -->
+    <translate
+        android:duration="400"
+        android:fromYDelta="100%p"
+        android:toYDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+    
+    <!-- Smooth fade in with slight delay -->
+    <alpha
+        android:duration="350"
+        android:startOffset="50"
+        android:fromAlpha="0.0"
+        android:toAlpha="1.0"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+    
+    <!-- Subtle scale effect for depth -->
+    <scale
+        android:duration="400"
+        android:fromXScale="0.95"
+        android:fromYScale="0.95"
+        android:toXScale="1.0"
+        android:toYScale="1.0"
+        android:pivotX="50%"
+        android:pivotY="100%"
+        android:interpolator="@android:interpolator/decelerate_cubic" />
+        
+    <!-- Slight overshoot for natural feel -->
+    <translate
+        android:duration="200"
+        android:startOffset="400"
+        android:fromYDelta="0%p"
+        android:toYDelta="-2%p"
+        android:interpolator="@android:interpolator/overshoot" />
+        
+    <!-- Settle back -->
+    <translate
+        android:duration="150"
+        android:startOffset="600"
+        android:fromYDelta="-2%p"
+        android:toYDelta="0%p"
+        android:interpolator="@android:interpolator/decelerate_quad" />
+        
+</set>

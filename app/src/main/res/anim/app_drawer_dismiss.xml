@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fillAfter="true"
+    android:shareInterpolator="false">
+    
+    <!-- Quick scale down at start for momentum -->
+    <scale
+        android:duration="100"
+        android:fromXScale="1.0"
+        android:fromYScale="1.0"
+        android:toXScale="0.98"
+        android:toYScale="0.98"
+        android:pivotX="50%"
+        android:pivotY="100%"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Main slide down with acceleration -->
+    <translate
+        android:duration="300"
+        android:startOffset="100"
+        android:fromYDelta="0%p"
+        android:toYDelta="100%p"
+        android:interpolator="@android:interpolator/accelerate_cubic" />
+    
+    <!-- Fade out quickly -->
+    <alpha
+        android:duration="250"
+        android:startOffset="100"
+        android:fromAlpha="1.0"
+        android:toAlpha="0.0"
+        android:interpolator="@android:interpolator/accelerate_quad" />
+    
+    <!-- Final scale down -->
+    <scale
+        android:duration="300"
+        android:startOffset="100"
+        android:fromXScale="0.98"
+        android:fromYScale="0.98"
+        android:toXScale="0.90"
+        android:toYScale="0.90"
+        android:pivotX="50%"
+        android:pivotY="100%"
+        android:interpolator="@android:interpolator/accelerate_cubic" />
+        
+</set>

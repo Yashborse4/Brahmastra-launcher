@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Enhanced outer glow with glassmorphism theme -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerColor="@color/glass_highlight"
+                android:centerX="0.5"
+                android:centerY="0.3"
+                android:endColor="@android:color/transparent"
+                android:gradientRadius="60dp" />
+        </shape>
+    </item>
+    
+    <!-- Mid-layer glow for depth -->
+    <item android:top="2dp" android:left="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerColor="@color/transparent_15"
+                android:centerX="0.5"
+                android:centerY="0.4"
+                android:endColor="@android:color/transparent"
+                android:gradientRadius="45dp" />
+        </shape>
+    </item>
+    
+    <!-- Inner glassmorphism glow -->
+    <item android:top="6dp" android:left="6dp" android:right="6dp" android:bottom="6dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerColor="@color/glass_inner_glow"
+                android:centerX="0.5"
+                android:centerY="0.5"
+                android:endColor="@android:color/transparent"
+                android:gradientRadius="25dp" />
+        </shape>
+    </item>
+    
+    <!-- Subtle top highlight -->
+    <item android:top="1dp" android:left="8dp" android:right="8dp" android:bottom="30dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="@color/transparent_12"
+                android:endColor="@android:color/transparent"
+                android:angle="270" />
+        </shape>
+    </item>
+</layer-list>

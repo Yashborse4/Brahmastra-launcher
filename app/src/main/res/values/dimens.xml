@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default screen margins -->
+    <dimen name="activity_horizontal_margin">16dp</dimen>
+    <dimen name="activity_vertical_margin">16dp</dimen>
+    
+    <!-- Text sizes -->
+    <dimen name="text_size_small">14sp</dimen>
+    <dimen name="text_size_medium">16sp</dimen>
+    <dimen name="text_size_large">18sp</dimen>
+    <dimen name="text_size_xlarge">22sp</dimen>
+    <dimen name="text_size_title">24sp</dimen>
+    <dimen name="text_size_headline">28sp</dimen>
+    
+    <!-- Element sizes -->
+    <dimen name="icon_size_small">24dp</dimen>
+    <dimen name="icon_size_medium">36dp</dimen>
+    <dimen name="icon_size_large">48dp</dimen>
+    <dimen name="icon_size_xlarge">56dp</dimen>
+    
+    <!-- Padding and margins -->
+    <dimen name="spacing_tiny">4dp</dimen>
+    <dimen name="spacing_small">8dp</dimen>
+    <dimen name="spacing_medium">16dp</dimen>
+    <dimen name="spacing_large">24dp</dimen>
+    <dimen name="spacing_xlarge">32dp</dimen>
+    <dimen name="spacing_xxlarge">48dp</dimen>
+    
+    <!-- Component dimensions -->
+    <dimen name="card_corner_radius">16dp</dimen>
+    <dimen name="card_elevation">8dp</dimen>
+    <dimen name="button_corner_radius">8dp</dimen>
+    <dimen name="button_height">56dp</dimen>
+    <dimen name="toolbar_elevation">4dp</dimen>
+    
+    <!-- Login screen specific -->
+    <dimen name="login_logo_size">120dp</dimen>
+    <dimen name="login_card_width_percent">0.85</dimen>
+    <dimen name="login_card_max_width">500dp</dimen>
+    
+    <!-- App drawer specific -->
+    <dimen name="app_item_corner_radius">16dp</dimen>
+    <dimen name="app_item_spacing">8dp</dimen>
+    <dimen name="app_item_width">100dp</dimen>
+    <dimen name="app_item_margin">4dp</dimen>
+    <dimen name="grid_spacing">12dp</dimen>
+    
+    <!-- Modern Launcher Dimensions -->
+    <!-- Corner Radius -->
+    <dimen name="corner_radius_none">0dp</dimen>
+    <dimen name="corner_radius_small">8dp</dimen>
+    <dimen name="corner_radius_medium">12dp</dimen>
+    <dimen name="corner_radius_large">16dp</dimen>
+    <dimen name="corner_radius_extra_large">24dp</dimen>
+    <dimen name="corner_radius_full">999dp</dimen>
+
+    <!-- Spacing Scale -->
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">12dp</dimen>
+    <dimen name="spacing_lg">16dp</dimen>
+    <dimen name="spacing_xl">20dp</dimen>
+    <dimen name="spacing_xxl">24dp</dimen>
+    <dimen name="spacing_xxxl">32dp</dimen>
+
+    <!-- Elevation -->
+    <dimen name="elevation_1">1dp</dimen>
+    <dimen name="elevation_2">2dp</dimen>
+    <dimen name="elevation_3">3dp</dimen>
+    <dimen name="elevation_4">4dp</dimen>
+    <dimen name="elevation_6">6dp</dimen>
+    <dimen name="elevation_8">8dp</dimen>
+    <dimen name="elevation_12">12dp</dimen>
+    <dimen name="elevation_16">16dp</dimen>
+
+    <!-- App Icons -->
+    <dimen name="app_icon_size_small">48dp</dimen>
+    <dimen name="app_icon_size_medium">56dp</dimen>
+    <dimen name="app_icon_size_large">64dp</dimen>
+    <dimen name="app_icon_size_extra_large">72dp</dimen>
+
+    <!-- Launcher Specific -->
+    <dimen name="dock_height">84dp</dimen>
+    <dimen name="dock_app_icon_size">56dp</dimen>
+    <dimen name="dock_padding">16dp</dimen>
+    <dimen name="dock_margin">12dp</dimen>
+
+    <dimen name="search_bar_height">56dp</dimen>
+    <dimen name="search_bar_margin">16dp</dimen>
+    <dimen name="search_bar_padding">12dp</dimen>
+
+    <dimen name="app_drawer_handle_width">32dp</dimen>
+    <dimen name="app_drawer_handle_height">4dp</dimen>
+    <dimen name="app_drawer_peek_height">84dp</dimen>
+    <dimen name="app_drawer_corner_radius">24dp</dimen>
+
+    <dimen name="home_screen_padding">16dp</dimen>
+    <dimen name="widget_margin">8dp</dimen>
+    <dimen name="widget_padding">12dp</dimen>
+
+    <!-- Grid Layout -->
+    <dimen name="grid_padding">16dp</dimen>
+
+    <!-- Card Dimensions -->
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_margin">8dp</dimen>
+
+    <!-- Status Bar -->
+    <dimen name="status_bar_height">24dp</dimen>
+    <dimen name="navigation_bar_height">48dp</dimen>
+
+    <!-- Bottom Sheet -->
+    <dimen name="bottom_sheet_corner_radius">24dp</dimen>
+    <dimen name="bottom_sheet_peek_height">100dp</dimen>
+    <dimen name="bottom_sheet_peek_height_small">16dp</dimen>
+
+    <!-- Minimum Touch Target -->
+    <dimen name="min_touch_target">48dp</dimen>
+
+    <!-- Typography -->
+    <dimen name="text_size_xs">10sp</dimen>
+    <dimen name="text_size_sm">12sp</dimen>
+    <dimen name="text_size_md">14sp</dimen>
+    <dimen name="text_size_lg">16sp</dimen>
+    <dimen name="text_size_xl">18sp</dimen>
+    <dimen name="text_size_xxl">20sp</dimen>
+    <dimen name="text_size_xxxl">24sp</dimen>
+    <dimen name="text_size_display">32sp</dimen>
+
+    <!-- Line Height -->
+    <dimen name="line_height_sm">16dp</dimen>
+    <dimen name="line_height_md">20dp</dimen>
+    <dimen name="line_height_lg">24dp</dimen>
+    <dimen name="line_height_xl">28dp</dimen>
+    
+    <!-- Tablet-Optimized App Item Dimensions -->
+    <dimen name="tablet_app_item_width">140dp</dimen>
+    <dimen name="tablet_app_item_height">140dp</dimen>
+    <dimen name="tablet_app_icon_size">84dp</dimen>
+    <dimen name="tablet_app_icon_container_size">100dp</dimen>
+    <dimen name="tablet_app_item_padding">20dp</dimen>
+    <dimen name="tablet_app_item_margin">16dp</dimen>
+    <dimen name="tablet_text_size_app_name">15sp</dimen>
+    
+    <!-- Time Widget Dimensions -->
+    <dimen name="time_widget_padding">24dp</dimen>
+    <dimen name="time_widget_margin">32dp</dimen>
+    <dimen name="time_widget_corner_radius">24dp</dimen>
+    <dimen name="time_text_size">84sp</dimen>
+    <dimen name="date_text_size">18sp</dimen>
+    <dimen name="day_text_size">16sp</dimen>
+    <dimen name="time_widget_elevation">16dp</dimen>
+    
+</resources>

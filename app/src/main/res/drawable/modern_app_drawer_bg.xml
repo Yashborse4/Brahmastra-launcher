@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Ultra transparent glass background -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="32dp"
+                android:topRightRadius="32dp"
+                android:bottomLeftRadius="0dp"
+                android:bottomRightRadius="0dp" />
+            <gradient
+                android:angle="180"
+                android:startColor="#08FFFFFF"
+                android:centerColor="#05FFFFFF"
+                android:endColor="#03FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+    
+    <!-- Subtle glass border -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="32dp"
+                android:topRightRadius="32dp"
+                android:bottomLeftRadius="0dp"
+                android:bottomRightRadius="0dp" />
+            <stroke
+                android:width="0.5dp"
+                android:color="#15FFFFFF" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    
+    <!-- Top subtle highlight -->
+    <item
+        android:top="0dp"
+        android:bottom="800dp">
+        <shape android:shape="rectangle">
+            <corners
+                android:topLeftRadius="32dp"
+                android:topRightRadius="32dp" />
+            <solid android:color="#08FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

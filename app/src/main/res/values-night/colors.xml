@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Monochrome Sleek Dark Theme Colors -->
+    
+    <!-- Primary Colors - Dark Theme -->
+    <color name="primary">#FFFFFF</color>
+    <color name="onPrimary">#0D0D0D</color>
+    <color name="primaryContainer">#262626</color>
+    <color name="onPrimaryContainer">#FFFFFF</color>
+    
+    <!-- Secondary Colors - Dark Theme -->
+    <color name="secondary">#B3B3B3</color>
+    <color name="onSecondary">#0D0D0D</color>
+    <color name="secondaryContainer">#262626</color>
+    <color name="onSecondaryContainer">#B3B3B3</color>
+    
+    <!-- Tertiary Colors - Dark Theme -->
+    <color name="tertiary">#1DB954</color>
+    <color name="onTertiary">#FFFFFF</color>
+    <color name="tertiaryContainer">#FF4C29</color>
+    <color name="onTertiaryContainer">#FFFFFF</color>
+    
+    <!-- Surface Colors - Dark Theme -->
+    <color name="surface">#0D0D0D</color>
+    <color name="onSurface">#FFFFFF</color>
+    <color name="surfaceVariant">#262626</color>
+    <color name="onSurfaceVariant">#B3B3B3</color>
+    <color name="background">#0D0D0D</color>
+    <color name="onBackground">#FFFFFF</color>
+    
+    <!-- Outline Colors - Dark Theme -->
+    <color name="outline">#262626</color>
+    <color name="outlineVariant">#1A1A1A</color>
+    
+    <!-- Launcher Specific Colors - Dark Theme -->
+    <color name="launcher_card_surface">#262626</color>
+    <color name="launcher_card_surface_variant">#0D0D0D</color>
+    <color name="launcher_scrim">#0D0D0D</color>
+    <color name="launcher_dock_surface">#262626</color>
+    <color name="launcher_search_surface">#262626</color>
+    
+    <!-- Legacy colors for compatibility - Dark Theme -->
+    <color name="primary_dark">#0D0D0D</color>
+    <color name="primary_light">#262626</color>
+    <color name="accent">#1DB954</color>
+    <color name="accent_dark">#FF4C29</color>
+    <color name="accent_light">#1DB954</color>
+    
+    <!-- Text Colors - Dark Theme -->
+    <color name="primary_text">#FFFFFF</color>
+    <color name="secondary_text">#B3B3B3</color>
+    <color name="text_on_dark">#FFFFFF</color>
+    <color name="text_light">#B3B3B3</color>
+    
+    <!-- UI Elements - Dark Theme -->
+    <color name="toolbar_background">#0D0D0D</color>
+    <color name="toolbar_text">#FFFFFF</color>
+    <color name="admin_toolbar_background">#FF4C29</color>
+    <color name="card_background">#262626</color>
+    <color name="card_background_dark">#0D0D0D</color>
+    <color name="admin_card_background">#262626</color>
+    <color name="app_background">#0D0D0D</color>
+    
+    <!-- Gradient Colors - Dark Theme -->
+    <color name="gradient_start">#0D0D0D</color>
+    <color name="gradient_center">#262626</color>
+    <color name="gradient_end">#1DB954</color>
+    
+    <color name="admin_gradient_start">#FF4C29</color>
+    <color name="admin_gradient_center">#FF6B47</color>
+    <color name="admin_gradient_end">#FF8A65</color>
+    
+    <!-- Status Colors - Dark Theme -->
+    <color name="success">#4CAF50</color>
+    <color name="warning">#FFC107</color>
+    <color name="error">#F44336</color>
+    <color name="errorContainer">#4D1A1A</color>
+    <color name="onError">#E5E5E5</color>
+    <color name="onErrorContainer">#E5E5E5</color>
+    <color name="info">#2196F3</color>
+    
+    <!-- Accent Colors - Dark Theme (maintaining brand colors) -->
+    <color name="accent_blue">#4285F4</color>
+    <color name="accent_green">#34A853</color>
+    <color name="accent_yellow">#FBBC05</color>
+    <color name="accent_red">#EA4335</color>
+    
+    <!-- Transparency - Dark Theme -->
+    <color name="scrim_light">#33000000</color>
+    <color name="scrim_medium">#66000000</color>
+    <color name="scrim_heavy">#99000000</color>
+    
+    <!-- Special Effects Colors - Dark Theme -->
+    <color name="glow_effect">#331DB954</color>
+    <color name="shimmer_highlight">#22FFFFFF</color>
+    <color name="glass_effect">#0DFFFFFF</color>
+    <color name="neon_accent">#1DB954</color>
+    
+    <!-- Modern Glassmorphism Colors - Dark Theme -->
+    <color name="glass_surface">#CC262626</color>
+    <color name="glass_surface_strong">#E6262626</color>
+    <color name="glass_surface_light">#990D0D0D</color>
+    <color name="glass_border">#33FFFFFF</color>
+    <color name="glass_shadow">#1AFFFFFF</color>
+    <color name="backdrop_blur">#800D0D0D</color>
+    <color name="frost_overlay">#B3262626</color>
+    
+    <!-- Modern App Drawer Colors - Dark Theme -->
+    <color name="app_drawer_background">#CC0D0D0D</color>
+    <color name="app_drawer_surface">#E6262626</color>
+    <color name="app_drawer_search">#F0262626</color>
+    <color name="app_drawer_handle">#66FFFFFF</color>
+    <color name="app_drawer_scrim">#660D0D0D</color>
+    
+    <!-- Transparency Variations - Dark Theme -->
+    <color name="transparent_10">#1A000000</color>
+    <color name="transparent_20">#33000000</color>
+    <color name="transparent_30">#4D000000</color>
+    <color name="transparent_40">#66000000</color>
+    <color name="transparent_50">#80000000</color>
+    <color name="transparent_60">#99000000</color>
+    <color name="transparent_70">#B3000000</color>
+    <color name="transparent_80">#CC000000</color>
+    <color name="transparent_90">#E6000000</color>
+
+</resources>

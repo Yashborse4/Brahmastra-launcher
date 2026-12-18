@@ -1,0 +1,135 @@
+package com.example.brahmastra.utils;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import android.util.Log;
+
+import com.example.brahmastra.AppConfig;
+
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+
+/**
+ * Stores and verifies Admin credentials using salted PBKDF2-HMAC-SHA256 hashing
+ * sealed with an AndroidKeyStore AES-GCM key so plaintext passwords are not
+ * relied on at runtime or stored unencrypted on disk.
+ */
+public final class SecureCredentialManager {
+
+    private static final String TAG = "SecureCredentialMgr";
+    private static final String KEYSTORE_PROVIDER = "AndroidKeyStore";
+    private static final String KEY_ALIAS = "BrahmastraAdminKey";
+    private static final String PREF_SECURE = "BrahmastraSecurePrefs";
+    private static final String KEY_ADMIN_HASH_ENC = "admin_hash_enc";
+    private static final String KEY_ADMIN_SALT = "admin_salt";
+    private static final int PBKDF2_ITERATIONS = 12000;
+    private static final int HASH_KEY_LENGTH = 256;
+
+    private SecureCredentialManager() {
+    }
+
+    public static void ensureInitialized(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE);
+        if (!prefs.contains(KEY_ADMIN_HASH_ENC) || !prefs.contains(KEY_ADMIN_SALT)) {
+            setAdminPassword(context, AppConfig.ADMIN_PASSWORD);
+        }
+    }
+
+    public static void setAdminPassword(Context context, String rawPassword) {
+        if (context == null || rawPassword == null || rawPassword.isEmpty()) {
+            return;
+        }
+        try {
+            byte[] salt = new byte[16];
+            new SecureRandom().nextBytes(salt);
+            byte[] hash = pbkdf2(rawPassword.toCharArray(), salt);
+            String sealedHash = encryptWithKeystore(hash);
+
+            context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_ADMIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                    .putString(KEY_ADMIN_HASH_ENC, sealedHash)
+                    .apply();
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to store admin credential securely", e);
+        }
+    }
+
+    public static boolean verifyAdminPassword(Context context, String candidate) {
+        if (context == null || candidate == null) {
+            return false;
+        }
+        ensureInitialized(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE);
+        String saltB64 = prefs.getString(KEY_ADMIN_SALT, null);
+        String sealedHash = prefs.getString(KEY_ADMIN_HASH_ENC, null);
+        if (saltB64 == null || sealedHash == null) {
+            return false;
+        }
+        try {
+            byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
+            byte[] expectedHash = decryptWithKeystore(sealedHash);
+            byte[] candidateHash = pbkdf2(candidate.toCharArray(), salt);
+            return MessageDigest.isEqual(expectedHash, candidateHash);
+        } catch (Exception e) {
+            Log.e(TAG, "Error verifying admin credential", e);
+            return false;
+        }
+    }
+
+    private static byte[] pbkdf2(char[] password, byte[] salt) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, PBKDF2_ITERATIONS, HASH_KEY_LENGTH);
+        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        return factory.generateSecret(spec).getEncoded();
+    }
+
+    private static SecretKey getOrCreateAesKey() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER);
+        keyStore.load(null);
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            return ((KeyStore.SecretKeyEntry) keyStore.getEntry(KEY_ALIAS, null)).getSecretKey();
+        }
+        KeyGenerator keyGenerator = KeyGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER);
+        keyGenerator.init(new KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build());
+        return keyGenerator.generateKey();
+    }
+
+    private static String encryptWithKeystore(byte[] plainBytes) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAesKey());
+        byte[] iv = cipher.getIV();
+        byte[] ciphertext = cipher.doFinal(plainBytes);
+        byte[] combined = new byte[iv.length + ciphertext.length];
+        System.arraycopy(iv, 0, combined, 0, iv.length);
+        System.arraycopy(ciphertext, 0, combined, iv.length, ciphertext.length);
+        return Base64.encodeToString(combined, Base64.NO_WRAP);
+    }
+
+    private static byte[] decryptWithKeystore(String encoded) throws Exception {
+        byte[] combined = Base64.decode(encoded, Base64.NO_WRAP);
+        byte[] iv = new byte[12];
+        byte[] ciphertext = new byte[combined.length - 12];
+        System.arraycopy(combined, 0, iv, 0, 12);
+        System.arraycopy(combined, 12, ciphertext, 0, ciphertext.length);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateAesKey(), new GCMParameterSpec(128, iv));
+        return cipher.doFinal(ciphertext);
+    }
+}
