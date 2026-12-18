@@ -1437,6 +1437,7 @@ public class ModernLauncherActivity extends AppCompatActivity {
                                 .apply();
                         launchAppInternal(settingsApp);
                     } else {
+                        com.example.brahmastra.utils.SecurityAuditLogger.log(this, "SETTINGS_UNLOCK_FAILED", "Incorrect Admin password");
                         Toast.makeText(this, "Incorrect Admin password", Toast.LENGTH_SHORT).show();
                     }
                 })
@@ -1536,11 +1537,13 @@ public class ModernLauncherActivity extends AppCompatActivity {
         // Runtime root/debugger integrity check
         if (SecurityIntegrityChecker.isDeviceCompromised(this)) {
             Log.e(TAG, "Device integrity compromise detected");
+            com.example.brahmastra.utils.SecurityAuditLogger.log(this, "TAMPER_DETECTED", "Root or debugger detected");
             if (BrahmastraDeviceAdminReceiver.isAdminActive(this)) {
                 BrahmastraDeviceAdminReceiver.lockDevice(this);
                 return;
             }
         }
+        com.example.brahmastra.managers.MdmPolicySyncManager.applyManagedRestrictions(this);
 
         // Enter OS-level Lock Task mode when permitted (Device Owner)
         try {

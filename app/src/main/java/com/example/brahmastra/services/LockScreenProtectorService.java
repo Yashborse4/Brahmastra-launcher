@@ -73,6 +73,7 @@ public class LockScreenProtectorService extends AccessibilityService {
             boolean settingsUnlocked = isAdmin || allowUserSettings || System.currentTimeMillis() < unlockedUntil;
             if (!settingsUnlocked || (!isAdmin && isSensitiveSettingsScreen(event))) {
                 Log.w(TAG, "Blocked unauthorized Settings access");
+                com.example.brahmastra.utils.SecurityAuditLogger.log(this, "SETTINGS_BLOCKED", "Blocked unauthorized Settings access");
                 performGlobalAction(GLOBAL_ACTION_BACK);
                 performGlobalAction(GLOBAL_ACTION_HOME);
             }
@@ -104,6 +105,7 @@ public class LockScreenProtectorService extends AccessibilityService {
         boolean blockQuickSettings = prefs.getBoolean(AppConfig.KEY_BLOCK_QUICK_SETTINGS, true);
         if (blockQuickSettings && (isLocked || !isAdmin) && isQuickSettingsEvent(event)) {
             Log.w(TAG, "Quick Settings / top-down drawer blocked for non-admin");
+            com.example.brahmastra.utils.SecurityAuditLogger.log(this, "QUICK_SETTINGS_BLOCKED", isLocked ? "Lock screen" : "Unlocked non-admin");
             if (isLocked) {
                 dismissAndLock(true);
             } else {
@@ -128,6 +130,7 @@ public class LockScreenProtectorService extends AccessibilityService {
         List<String> powerMenuKeywords = getPowerOffKeywords(prefs);
         if (!powerMenuKeywords.isEmpty() && matchesAnyPowerMenuText(event, powerMenuKeywords)) {
             Log.w(TAG, "Power Off / Restart menu detected - dismissing and locking");
+            com.example.brahmastra.utils.SecurityAuditLogger.log(this, "POWER_MENU_BLOCKED", "Dismissed shutdown menu and locked device");
             dismissAndLock(false);
         }
     }

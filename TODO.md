@@ -11,8 +11,8 @@ This document tracks verified technical debt, structural issues, and upcoming im
   - `AppConfig.ADMIN_PASSWORD` is still used to seed `SecureCredentialManager` on first launch; provision initial credentials via MDM/onboarding in production.
 - [ ] **Add User-Credential Hashing / Encryption for SQLite Databases**:
   - Local SQLite databases (`Su.db`, `AeroPara.db`, `wireharness.db`, `manufacturing.db`, `PoDocumentview.db`) are queried directly by `LoginActivity`; add salted password hashing or encrypted database support (`SQLCipher`).
-- [ ] **Remove Unused `DummyAccessibilityService`**:
-  - `LockScreenProtectorService` is now the real active `AccessibilityService`. Remove `DummyAccessibilityService` and `res/xml/dummy_accessibility.xml` once verified on Android 14/15 devices.
+- [x] **Remove Unused `DummyAccessibilityService`**:
+  - Removed `DummyAccessibilityService.java`, `res/xml/dummy_accessibility.xml`, and its manifest declaration; `LockScreenProtectorService` is the active `AccessibilityService`.
 
 ---
 
@@ -48,7 +48,7 @@ This document tracks verified technical debt, structural issues, and upcoming im
 
 ## 4. Planned Feature Enhancements
 
-- [ ] **Admin Password Change UI**: Allow Admins to rotate the Admin password in `AdminDashboardActivity` via `SecureCredentialManager.setAdminPassword(...)`.
-- [ ] **Audit Logging**: Record login attempts, failed Settings unlock attempts, and Power Off / Quick Settings lock triggers with timestamps.
-- [ ] **Remote MDM Policy Sync**: Support syncing `ALLOWED_PACKAGES`, `KEY_SHOW_ALL_APPS`, and `KEY_POWER_OFF_MENU_TEXTS` from a central server.
+- [x] **Admin Password Change UI**: Added **Change Admin Password** dialog in `AdminDashboardActivity` via `SecureCredentialManager.setAdminPassword(...)`.
+- [x] **Audit Logging**: Implemented `SecurityAuditLogger` (`security_audit.log`) recording login/settings/power-menu/QS/tamper events with an Admin **View Security Audit Log** viewer.
+- [x] **Remote MDM Policy Sync**: Implemented `MdmPolicySyncManager` supporting Android Managed Configurations (`RestrictionsManager`) and HTTPS JSON policy sync.
 - [ ] **Kotlin + Coroutines Migration**: Re-enable `kotlin-android` in `app/build.gradle.kts` and migrate async `ExecutorService` / `Handler` tasks to Kotlin Coroutines.

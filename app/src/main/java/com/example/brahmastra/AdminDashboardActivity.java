@@ -54,6 +54,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
     private MaterialButton buttonEnableAdmin;
     private MaterialButton buttonWhitelistApps;
     private MaterialButton buttonChangeAdminPassword;
+    private MaterialButton buttonViewAuditLog;
     private MaterialButton buttonExitAdmin;
 
     // Launcher controls
@@ -227,6 +228,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
             buttonEnableAdmin = findViewById(R.id.buttonEnableAdmin);
             buttonWhitelistApps = findViewById(R.id.buttonWhitelistApps);
             buttonChangeAdminPassword = findViewById(R.id.buttonChangeAdminPassword);
+            buttonViewAuditLog = findViewById(R.id.buttonViewAuditLog);
             buttonExitAdmin = findViewById(R.id.buttonExitAdmin);
 
             // Launcher UI
@@ -339,6 +341,10 @@ public class AdminDashboardActivity extends AppCompatActivity {
 
             if (buttonChangeAdminPassword != null) {
                 buttonChangeAdminPassword.setOnClickListener(v -> showChangeAdminPasswordDialog());
+            }
+
+            if (buttonViewAuditLog != null) {
+                buttonViewAuditLog.setOnClickListener(v -> showSecurityAuditLogDialog());
             }
             
             if (buttonExitAdmin != null) {
@@ -802,9 +808,19 @@ public class AdminDashboardActivity extends AppCompatActivity {
                         return;
                     }
                     com.example.brahmastra.utils.SecureCredentialManager.setAdminPassword(this, newPwd);
+                    com.example.brahmastra.utils.SecurityAuditLogger.log(this, "ADMIN_PASSWORD_CHANGED", "Admin updated password");
                     Toast.makeText(this, "Admin password updated securely", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void showSecurityAuditLogDialog() {
+        String logs = com.example.brahmastra.utils.SecurityAuditLogger.readRecentLogs(this, 50);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Security Audit Log")
+                .setMessage(logs)
+                .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
 

@@ -221,21 +221,6 @@
             android:foregroundServiceType="specialUse"
             android:stopWithTask="false" />
             
-        <!-- Dummy Accessibility Service (Android 14 overlay protection) -->
-        <service
-            android:name=".services.DummyAccessibilityService"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
-            android:exported="true"
-            android:enabled="true">
-            <!-- FIX: Enabled and exported for Android 14 overlay support -->
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/dummy_accessibility" />
-        </service>
-
         <!-- Lock Screen Protector Accessibility Service -->
         <service
             android:name=".services.LockScreenProtectorService"
