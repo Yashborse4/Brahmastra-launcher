@@ -130,12 +130,6 @@ public class AppConfig {
     public static final long GESTURE_THROTTLE_MS = 300;
     
     /**
-     * Wallpaper refresh interval (in milliseconds)
-     * Default: 5 seconds
-     */
-    public static final long WALLPAPER_REFRESH_INTERVAL_MS = 5000;
-    
-    /**
      * Notification IDs
      */
     public static final int NOTIFICATION_ID_NETWORK_MONITOR = 1001;

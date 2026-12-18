@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer Royal Indigo & Cyan Geometric Shield (safe-zone centered) -->
+    <path
+        android:fillColor="#1E296B"
+        android:pathData="M54,23 L79,32.5 L79,53.5 C79,69.5 67.8,81.8 54,86 C40.2,81.8 29,69.5 29,53.5 L29,32.5 Z" />
+
+    <!-- Right-Half Cyan Accent Facet -->
+    <path
+        android:fillColor="#06B6D4"
+        android:pathData="M54,23 L79,32.5 L79,53.5 C79,69.5 67.8,81.8 54,86 Z" />
+
+    <!-- Inner Crisp White Shield Cutout -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,29 L73,36.2 L73,53.2 C73,65.8 64.2,75.6 54,79.2 C43.8,75.6 35,65.8 35,53.2 L35,36.2 Z" />
+
+    <!-- Golden-Amber Upward Brahmastra Spearhead -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,35 L65,56 L58,56 L58,72 L50,72 L50,56 L43,56 Z" />
+
+    <!-- Spearhead Highlight Facet -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,35 L65,56 L58,56 L58,72 L54,72 Z" />
+</vector>

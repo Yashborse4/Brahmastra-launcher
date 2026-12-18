@@ -619,50 +619,6 @@ public class NetworkMonitorService extends Service {
             Log.d(TAG, "Wi-Fi is enabled, requesting user to disable via Settings Panel.");
             Intent intent = new Intent(ACTION_REQUEST_WIFI_DISABLE);
             sendBroadcast(intent);
-
-            // Remove previous attempts (direct, DPM, Settings.Global)
-            /*
-            // Try direct method first (deprecated in Android 10+)
-            try {
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                    boolean success = wifiManager.setWifiEnabled(false);
-                    Log.d(TAG, "Wi-Fi direct disable result: " + success);
-                } else {
-                    Log.d(TAG, "Direct WiFi control not available on Android 10+");
-                }
-            } catch (SecurityException se) {
-                Log.e(TAG, "Security exception disabling Wi-Fi directly", se);
-            }
-            
-            // Try using device policy manager for enterprise control
-            if (devicePolicyManager != null && devicePolicyManager.isAdminActive(adminComponentName)) {
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { // Android 11+
-                        Log.d(TAG, "Attempting to use DevicePolicyManager for WiFi control");
-                        // For Android 11+, try using device policy
-                        devicePolicyManager.setGlobalSetting(adminComponentName, 
-                                Settings.Global.WIFI_ON, "0");
-                                
-                        // Additional settings that might help on some devices
-                        devicePolicyManager.setGlobalSetting(adminComponentName,
-                                "wifi_networks_available_notification_on", "0");
-                    }
-                } catch (SecurityException se) {
-                    Log.e(TAG, "Security exception using device policy for Wi-Fi", se);
-                }
-            }
-            
-            // For Android 13+ (API 33+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Log.d(TAG, "Using Android 13+ specific approaches for WiFi control (Removed - Now Broadcasting)");
-                
-                // Try an alternative approach with Settings (Removed)
-                // ... Settings.Global attempts removed ...
-                
-                // Remove service restart logic here
-                // ... service restart removed ... 
-            }
-            */
         } catch (Exception e) {
             Log.e(TAG, "Error in disableWifi (now broadcasting)", e);
         }
@@ -690,46 +646,6 @@ public class NetworkMonitorService extends Service {
             Log.d(TAG, "Bluetooth is enabled, requesting user to disable via Settings Panel.");
             Intent intent = new Intent(ACTION_REQUEST_BLUETOOTH_DISABLE);
             sendBroadcast(intent);
-
-             // Remove previous attempts (direct, DPM, Settings.Global)
-            /*
-            // Try direct method first
-            try {
-                boolean success = bluetoothAdapter.disable();
-                Log.d(TAG, "Bluetooth direct disable result: " + success);
-            } catch (SecurityException se) {
-                Log.e(TAG, "Security exception disabling Bluetooth directly", se);
-            }
-            
-            // Try using device policy manager for enterprise control
-            if (devicePolicyManager != null && devicePolicyManager.isAdminActive(adminComponentName)) {
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { // Android 11+
-                        Log.d(TAG, "Attempting to use DevicePolicyManager for Bluetooth control");
-                        // On some enterprise devices, this might work
-                        devicePolicyManager.setGlobalSetting(adminComponentName, 
-                                Settings.Global.BLUETOOTH_ON, "0");
-                                
-                        // Try additional settings that might help on some devices
-                        devicePolicyManager.setGlobalSetting(adminComponentName,
-                                "bluetooth_disabled_profiles", "255"); // Disable all profiles
-                    }
-                } catch (SecurityException se) {
-                    Log.e(TAG, "Security exception using device policy for Bluetooth", se);
-                }
-            }
-            
-            // For Android 13+ (API 33+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Log.d(TAG, "Using Android 13+ specific approaches for Bluetooth control (Removed - Now Broadcasting)");
-                
-                // Try alternative approach with Settings (Removed)
-                // ... Settings.Global attempts removed ...
-                
-                // Remove service restart logic here
-                // ... service restart removed ...
-            }
-            */
         } catch (Exception e) {
             Log.e(TAG, "Error in disableBluetooth (now broadcasting)", e);
         }

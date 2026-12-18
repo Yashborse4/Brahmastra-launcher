@@ -53,6 +53,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
     private MaterialButton buttonEnableLockProtectorAccessibility;
     private MaterialButton buttonEnableAdmin;
     private MaterialButton buttonWhitelistApps;
+    private MaterialButton buttonChangeAdminPassword;
     private MaterialButton buttonExitAdmin;
 
     // Launcher controls
@@ -225,6 +226,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
             buttonEnableLockProtectorAccessibility = findViewById(R.id.buttonEnableLockProtectorAccessibility);
             buttonEnableAdmin = findViewById(R.id.buttonEnableAdmin);
             buttonWhitelistApps = findViewById(R.id.buttonWhitelistApps);
+            buttonChangeAdminPassword = findViewById(R.id.buttonChangeAdminPassword);
             buttonExitAdmin = findViewById(R.id.buttonExitAdmin);
 
             // Launcher UI
@@ -333,6 +335,10 @@ public class AdminDashboardActivity extends AppCompatActivity {
                         openWhitelistAppsActivity();
                     }
                 });
+            }
+
+            if (buttonChangeAdminPassword != null) {
+                buttonChangeAdminPassword.setOnClickListener(v -> showChangeAdminPasswordDialog());
             }
             
             if (buttonExitAdmin != null) {
@@ -763,6 +769,43 @@ public class AdminDashboardActivity extends AppCompatActivity {
         } finally {
             isUpdatingUi = false;
         }
+    }
+
+    private void showChangeAdminPasswordDialog() {
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad, pad, pad);
+
+        EditText currentInput = new EditText(this);
+        currentInput.setHint("Current Password");
+        currentInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        container.addView(currentInput);
+
+        EditText newInput = new EditText(this);
+        newInput.setHint("New Password (min 4 chars)");
+        newInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        container.addView(newInput);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Change Admin Password")
+                .setView(container)
+                .setPositiveButton("Update", (dialog, which) -> {
+                    String currentPwd = currentInput.getText() != null ? currentInput.getText().toString().trim() : "";
+                    String newPwd = newInput.getText() != null ? newInput.getText().toString().trim() : "";
+                    if (!com.example.brahmastra.utils.SecureCredentialManager.verifyAdminPassword(this, currentPwd)) {
+                        Toast.makeText(this, "Current password is incorrect", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (newPwd.length() < 4) {
+                        Toast.makeText(this, "New password must be at least 4 characters", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    com.example.brahmastra.utils.SecureCredentialManager.setAdminPassword(this, newPwd);
+                    Toast.makeText(this, "Admin password updated securely", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
     }
 
     private void showEditPowerOffMenuTextDialog() {
