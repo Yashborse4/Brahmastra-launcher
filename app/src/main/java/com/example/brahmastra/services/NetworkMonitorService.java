@@ -607,20 +607,22 @@ public class NetworkMonitorService extends Service {
                 return;
             }
 
-            if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())
-                    && wifiManager != null) {
-                boolean disabled = wifiManager.setWifiEnabled(false);
-                if (disabled) {
-                    Log.i(TAG, "Wi-Fi disabled via Device Owner");
-                    return;
+            if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
+                BrahmastraDeviceAdminReceiver.setWifiRestricted(this, true);
+                try {
+                    devicePolicyManager.setGlobalSetting(adminComponentName, Settings.Global.WIFI_ON, "0");
+                } catch (Exception ignored) {
                 }
             }
 
-            Log.d(TAG, "Wi-Fi is enabled, requesting user to disable via Settings Panel.");
-            Intent intent = new Intent(ACTION_REQUEST_WIFI_DISABLE);
-            sendBroadcast(intent);
+            if (wifiManager != null) {
+                boolean disabled = wifiManager.setWifiEnabled(false);
+                if (disabled) {
+                    Log.i(TAG, "Wi-Fi silently disabled");
+                }
+            }
         } catch (Exception e) {
-            Log.e(TAG, "Error in disableWifi (now broadcasting)", e);
+            Log.e(TAG, "Error in disableWifi", e);
         }
     }
     
@@ -634,20 +636,23 @@ public class NetworkMonitorService extends Service {
                 return;
             }
 
+            if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
+                BrahmastraDeviceAdminReceiver.setBluetoothRestricted(this, true);
+                try {
+                    devicePolicyManager.setGlobalSetting(adminComponentName, Settings.Global.BLUETOOTH_ON, "0");
+                } catch (Exception ignored) {
+                }
+            }
+
             if (bluetoothAdapter != null) {
                 boolean canControl = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                         || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
                 if (canControl && bluetoothAdapter.disable()) {
-                    Log.i(TAG, "Bluetooth disabled directly");
-                    return;
+                    Log.i(TAG, "Bluetooth silently disabled");
                 }
             }
-
-            Log.d(TAG, "Bluetooth is enabled, requesting user to disable via Settings Panel.");
-            Intent intent = new Intent(ACTION_REQUEST_BLUETOOTH_DISABLE);
-            sendBroadcast(intent);
         } catch (Exception e) {
-            Log.e(TAG, "Error in disableBluetooth (now broadcasting)", e);
+            Log.e(TAG, "Error in disableBluetooth", e);
         }
     }
     

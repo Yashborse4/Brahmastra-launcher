@@ -208,35 +208,27 @@ public class MainActivity extends AppCompatActivity {
             String action = intent.getAction();
             if (action == null) return;
 
-            // Check for Wi-Fi disable request (Panel available from API 29)
             if (NetworkMonitorService.ACTION_REQUEST_WIFI_DISABLE.equals(action)) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    Log.d(TAG, "Received request to show Wi-Fi disable panel.");
-                    Intent panelIntent = new Intent(Settings.Panel.ACTION_WIFI);
-                    panelIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try {
-                        startActivity(panelIntent);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error starting Wi-Fi Settings Panel", e);
-                        Toast.makeText(context, "Could not open Wi-Fi settings panel", Toast.LENGTH_SHORT).show();
-                    }
-                } else {
-                    Log.w(TAG, "Wi-Fi Settings Panel API not available on this Android version.");
-                    Toast.makeText(context, "Please disable Wi-Fi manually", Toast.LENGTH_LONG).show();
-                }
-            }
-            // Check for Bluetooth disable request (Panel available from API 30)
-            else if (NetworkMonitorService.ACTION_REQUEST_BLUETOOTH_DISABLE.equals(action)) {
-                Log.d(TAG, "Received request to show Bluetooth settings.");
-                // Use standard settings intent instead of panel
-                Intent bluetoothIntent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
-                bluetoothIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
-                    startActivity(bluetoothIntent);
-                    Toast.makeText(context, "Please disable Bluetooth", Toast.LENGTH_LONG).show();
+                    android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)
+                            context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                    if (wm != null) {
+                        wm.setWifiEnabled(false);
+                    }
                 } catch (Exception e) {
-                    Log.e(TAG, "Error starting Bluetooth Settings", e);
-                    Toast.makeText(context, "Could not open Bluetooth settings", Toast.LENGTH_SHORT).show();
+                    Log.w(TAG, "Silent Wi-Fi disable failed", e);
+                }
+            } else if (NetworkMonitorService.ACTION_REQUEST_BLUETOOTH_DISABLE.equals(action)) {
+                try {
+                    android.bluetooth.BluetoothAdapter ba = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+                    boolean canControl = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                            || ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT)
+                            == PackageManager.PERMISSION_GRANTED;
+                    if (ba != null && canControl) {
+                        ba.disable();
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Silent Bluetooth disable failed", e);
                 }
             }
         }
