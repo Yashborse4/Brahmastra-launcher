@@ -129,3 +129,9 @@ adb shell dpm set-device-owner com.example.brahmastra/.receivers.BrahmastraDevic
 1. **Whitelist a New App**: Add its package ID to `ALLOWED_PACKAGES` in `AppConfig.java` and inside `<queries>` in `AndroidManifest.xml`.
 2. **Add a SQLite Auth Database**: Add the `.db` filename to `POSSIBLE_DB_NAMES` (and table name to `POSSIBLE_TABLE_NAMES`) in `AppConfig.java`.
 3. **Add an Admin Policy**: Add a toggle in `res/layout/activity_admin_dashboard.xml`, wire it in `AdminDashboardActivity.java`, and enforce via `BrahmastraDeviceAdminReceiver` or `LockScreenProtectorService`.
+
+---
+
+## 📋 Known Issues & TODO
+
+For a full list of verified technical debt, monolithic-class refactoring targets, testing gaps, and planned enhancements, see **[TODO.md](TODO.md)**.
