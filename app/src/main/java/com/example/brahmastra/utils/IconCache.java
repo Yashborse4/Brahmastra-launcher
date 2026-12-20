@@ -1,6 +1,8 @@
 package com.example.brahmastra.utils;
 
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.LruCache;
 
@@ -10,8 +12,19 @@ import android.util.LruCache;
  */
 public final class IconCache {
 
-    private static final int MAX_CACHED_ICONS = 128;
-    private static final LruCache<String, Drawable> CACHE = new LruCache<>(MAX_CACHED_ICONS);
+    private static final int MAX_CACHE_KB = 16 * 1024; // 16 MB cap
+    private static final LruCache<String, Drawable> CACHE = new LruCache<String, Drawable>(MAX_CACHE_KB) {
+        @Override
+        protected int sizeOf(String key, Drawable value) {
+            if (value instanceof BitmapDrawable) {
+                Bitmap bmp = ((BitmapDrawable) value).getBitmap();
+                if (bmp != null && !bmp.isRecycled()) {
+                    return Math.max(1, bmp.getAllocationByteCount() / 1024);
+                }
+            }
+            return 16; // nominal estimate for AdaptiveIconDrawable / VectorDrawable
+        }
+    };
 
     private IconCache() {
     }
@@ -52,6 +65,10 @@ public final class IconCache {
         if (packageName != null) {
             CACHE.remove(packageName);
         }
+    }
+
+    public static void removeIcon(String packageName) {
+        invalidate(packageName);
     }
 
     public static void clear() {

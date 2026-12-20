@@ -67,6 +67,7 @@ public class StatusBarController {
         try {
             Window window = activity.getWindow();
             if (window != null) {
+                UiPolishUtils.applyShortEdgesCutoutMode(window);
                 // Method 1: WindowInsetsController (Android 11+) with null checks
                 try {
                     WindowInsetsController insetsController = window.getInsetsController();
@@ -224,6 +225,7 @@ public class StatusBarController {
                 Log.e(TAG, "Window is null");
                 return FAILURE_GENERIC_ERROR;
             }
+            UiPolishUtils.applyShortEdgesCutoutMode(window);
             
             // Step 1: Set up window flags for fullscreen
             window.setFlags(
@@ -561,20 +563,27 @@ public class StatusBarController {
             Log.e(TAG, "Activity is null");
             return;
         }
-        
+
+        // Enforce Device Owner status bar disable when available and kiosk is active
+        if (BrahmastraDeviceAdminReceiver.isKioskModeActive(activity)) {
+            tryDevicePolicyStatusBarHiding(activity);
+        }
+
         // Post to the DecorView's message queue to ensure view hierarchy is ready
         activity.getWindow().getDecorView().post(() -> {
             try {
-                Log.d(TAG, "Hiding status bar after DecorView is ready on Android " + Build.VERSION.SDK_INT);
-                
+                Log.d(TAG, "Hiding status and navigation bars after DecorView is ready on Android " + Build.VERSION.SDK_INT);
+
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    // Android 11+ (API 30+): Use WindowInsetsController
-                    WindowInsetsController wic = activity.getWindow().getInsetsController();
+                    // Android 11+ (API 30+): Use WindowInsetsController to hide both status & navigation bars
+                    Window window = activity.getWindow();
+                    window.setDecorFitsSystemWindows(false);
+                    WindowInsetsController wic = window.getInsetsController();
                     if (wic != null) {
-                        wic.hide(WindowInsets.Type.statusBars());
+                        wic.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
                         wic.setSystemBarsBehavior(
                             WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                        Log.d(TAG, "Status bar hidden using WindowInsetsController (DecorView ready)");
+                        Log.d(TAG, "Status and navigation bars hidden using WindowInsetsController (DecorView ready)");
                     } else {
                         Log.w(TAG, "WindowInsetsController is null even after DecorView ready");
                     }
@@ -582,26 +591,29 @@ public class StatusBarController {
                     // Legacy method for older Android versions
                     Window window = activity.getWindow();
                     window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                    
+
                     View decorView = window.getDecorView();
                     if (decorView != null) {
                         decorView.setSystemUiVisibility(
                               View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                             | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-                        Log.d(TAG, "Status bar hidden using legacy flags (DecorView ready)");
+                        Log.d(TAG, "Status and navigation bars hidden using legacy flags (DecorView ready)");
                     }
                 }
-                
+
                 // Apply additional window flags for better fullscreen experience
                 Window window = activity.getWindow();
+                UiPolishUtils.applyShortEdgesCutoutMode(window);
                 window.setFlags(
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                 );
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                
+
             } catch (Exception e) {
                 Log.e(TAG, "Error in hideWhenReady after DecorView ready", e);
             }

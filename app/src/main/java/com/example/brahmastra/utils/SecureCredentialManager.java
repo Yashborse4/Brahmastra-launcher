@@ -7,8 +7,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.util.Log;
 
-import com.example.brahmastra.AppConfig;
-
+import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -39,10 +38,67 @@ public final class SecureCredentialManager {
     private SecureCredentialManager() {
     }
 
-    public static void ensureInitialized(Context context) {
+    public static boolean hasAdminPasswordConfigured(Context context) {
+        if (context == null) {
+            return false;
+        }
         SharedPreferences prefs = context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE);
-        if (!prefs.contains(KEY_ADMIN_HASH_ENC) || !prefs.contains(KEY_ADMIN_SALT)) {
-            setAdminPassword(context, AppConfig.ADMIN_PASSWORD);
+        return prefs.contains(KEY_ADMIN_HASH_ENC) && prefs.contains(KEY_ADMIN_SALT);
+    }
+
+    public static void ensureInitialized(Context context) {
+        // No hardcoded default password is seeded in code.
+        // First-time Admin login prompts the operator to set a strong password.
+        if (!hasAdminPasswordConfigured(context)) {
+            Log.i(TAG, "Admin password not yet configured; awaiting first-time setup.");
+        }
+    }
+
+    /**
+     * Verifies a candidate password against a stored value from the employee database.
+     * Supports:
+     * - "$pbkdf2$<iterations>$<saltBase64>$<hashBase64>"
+     * - "sha256:<hex>"
+     * - Legacy plaintext rows (compared in constant time via MessageDigest.isEqual)
+     */
+    public static boolean verifyStoredPassword(String storedValue, String candidate) {
+        if (storedValue == null || candidate == null) {
+            return false;
+        }
+        try {
+            if (storedValue.startsWith("$pbkdf2$")) {
+                String[] parts = storedValue.split("\\$");
+                if (parts.length == 5) {
+                    int iterations = Integer.parseInt(parts[2]);
+                    byte[] salt = Base64.decode(parts[3], Base64.NO_WRAP);
+                    byte[] expected = Base64.decode(parts[4], Base64.NO_WRAP);
+                    PBEKeySpec spec = new PBEKeySpec(candidate.toCharArray(), salt, iterations, expected.length * 8);
+                    SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+                    byte[] actual = factory.generateSecret(spec).getEncoded();
+                    return MessageDigest.isEqual(expected, actual);
+                }
+                return false;
+            }
+            if (storedValue.startsWith("sha256:")) {
+                String expectedHex = storedValue.substring("sha256:".length()).trim().toLowerCase();
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                byte[] digest = md.digest(candidate.getBytes(StandardCharsets.UTF_8));
+                StringBuilder hex = new StringBuilder(digest.length * 2);
+                for (byte b : digest) {
+                    hex.append(String.format("%02x", b));
+                }
+                return MessageDigest.isEqual(
+                        expectedHex.getBytes(StandardCharsets.UTF_8),
+                        hex.toString().getBytes(StandardCharsets.UTF_8)
+                );
+            }
+            return MessageDigest.isEqual(
+                    storedValue.getBytes(StandardCharsets.UTF_8),
+                    candidate.getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception e) {
+            Log.e(TAG, "Error verifying stored credential", e);
+            return false;
         }
     }
 
@@ -67,10 +123,9 @@ public final class SecureCredentialManager {
     }
 
     public static boolean verifyAdminPassword(Context context, String candidate) {
-        if (context == null || candidate == null) {
+        if (context == null || candidate == null || !hasAdminPasswordConfigured(context)) {
             return false;
         }
-        ensureInitialized(context);
         SharedPreferences prefs = context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE);
         String saltB64 = prefs.getString(KEY_ADMIN_SALT, null);
         String sealedHash = prefs.getString(KEY_ADMIN_HASH_ENC, null);
