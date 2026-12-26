@@ -30,7 +30,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Widgets"
+                android:text="@string/ui_widgets"
                 android:textSize="20sp"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="?attr/colorOnSurface" />
@@ -39,7 +39,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Enable Material 3 kiosk widgets and choose their home page"
+                android:text="@string/ui_enable_material_3_kiosk_widgets_and"
                 android:textSize="13sp"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 

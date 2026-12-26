@@ -128,7 +128,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.activity)
     implementation(libs.constraintlayout)
-    implementation(libs.core.ktx)
+    implementation(libs.core)
     implementation(libs.recyclerview)
     implementation(libs.viewpager2)
     implementation(libs.palette)

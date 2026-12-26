@@ -1,75 +1,65 @@
 # Known Issues & Engineering TODO
 
-This document tracks verified technical debt, security issues, and upcoming improvements across the **Brahmastra Launcher** codebase (currently 78 main Java files).
+This document tracks verified engineering status, completed hardening/refactors, and remaining improvements across the **Brahmastra Launcher** codebase (currently **75** main Java files across `mobile` and `military` product flavors).
 
 ---
 
-## 1. Critical / Security & Correctness Issues
+## 1. Security & Kiosk Enforcement
 
-- [ ] **Remove Temporary Hardcoded Auth Bypasses** (`LoginActivity.java`, `BaseKioskActivity.java`):
-  - `LoginActivity.authenticateLocalCredentials()` (line 803) and `BaseKioskActivity.java:368-373` still contain temporary `14428` fallback/testing bypass logic. Restore strict `SecureCredentialManager.verifyAdminPassword()` for admin and SQLite lookup for users, and enforce first-time admin password setup without hardcoded values.
-- [ ] **Remove Root Shell Execution (`su -c`) Path** (`LoginActivity.java:1275,1333`):
-  - `directCopyDatabaseWithRoot()` builds an unquoted shell command and executes `Runtime.getRuntime().exec(new String[]{"su", "-c", copyCommand})`. Remove the `su` path and use `FileInputStream`/`FileOutputStream` or Storage Access Framework (`ACTION_OPEN_DOCUMENT`).
-- [ ] **Add User-Credential Hashing / Encryption for SQLite Databases**:
-  - Local SQLite databases (`Su.db`, `AeroPara.db`, `wireharness.db`, `manufacturing.db`, `PoDocumentview.db`) are queried directly by `LoginActivity`; enforce salted password hashing or encrypted database support (`SQLCipher`).
-- [x] **Remove Plaintext `AppConfig.ADMIN_PASSWORD` Constant**:
-  - Removed from `AppConfig.java` (only `ADMIN_USERNAME = "14428"` remains at line 129).
-- [x] **Centralize OEM Settings Package Checks (`AppConfig.isSettingsPackage()`)**:
-  - Added `AppConfig.isSettingsPackage()` (line 180) and reused it across kiosk guardrails (`BaseKioskActivity`, `LockScreenProtectorService`, `KioskPersistenceService`).
-- [x] **Harden `MdmPolicySyncManager` and `SilentUpdateManager`**:
-  - Tightened remote policy sync and silent APK update handling.
-- [x] **Guard Direct Boot Storage Access**:
-  - Updated `BootInitializer` / `BootReceiver` handling for Direct Boot safety.
-- [x] **Admin Password Change UI**:
-  - Added **Change Admin Password** dialog in `AdminDashboardActivity` backed by `SecureCredentialManager.setAdminPassword(...)`.
-- [x] **Remove Unused `DummyAccessibilityService`**:
-  - Removed `DummyAccessibilityService.java`, `res/xml/dummy_accessibility.xml`, and its manifest declaration.
+- [x] **Remove Hardcoded Auth Bypasses & `su -c` Execution**: Removed temporary `14428` bypass/fallback logic in `LoginActivity` and `BaseKioskActivity` and removed `su -c` shell DB copying; `AuthRepository` uses standard Java file I/O.
+- [x] **Remove Plaintext `AppConfig.ADMIN_PASSWORD` Constant**: Removed from `AppConfig.java` (only `ADMIN_USERNAME = "14428"` remains; admin password stored via `SecureCredentialManager`).
+- [x] **Centralize OEM Settings Package Checks**: Added `AppConfig.isSettingsPackage()` and reused it across `BaseKioskActivity`, `LockScreenProtectorService`, `KioskPersistenceService`, and `DeviceOwnerPolicyManager`.
+- [x] **Strict Whitelist-Only App Enforcement (`KioskAppEnforcer`)**: Added `KILL_BACKGROUND_PROCESSES`, `AppConfig.isEssentialSystemPackage()`, `KioskAppEnforcer` (`enforceDisallowedForeground`, `killDisallowedApp`, `killAllDisallowedBackgroundApps`, `syncDeviceOwnerSuspension`), instant `LockScreenProtectorService` redirects with per-package cooldown, and `WhitelistAppsActivity` sync.
+- [x] **Wi-Fi & Bluetooth Enforcement Hardening**: Removed dead `NetworkLockReceiver`, expanded Device Owner `UserManager` restrictions (`DISALLOW_CONFIG_TETHERING`, `DISALLOW_NETWORK_RESET`, `DISALLOW_AIRPLANE_MODE`, API 33+ Wi-Fi restrictions, `DISALLOW_BLUETOOTH_SHARING`), added `EnforcementState` + backoff + persistent compliance alert notification.
+- [x] **Harden `MdmPolicySyncManager`, `SilentUpdateManager`, and Direct Boot**: Added origin/payload guards, safer session cleanup, and Direct Boot CE storage protection.
+- [x] **Async `SecurityAuditLogger` & Admin Password Change UI**: Moved audit log writes off the calling thread and wired password changes through `SecureCredentialManager`.
+- [x] **Resolve `ProtectedPermissions` Lint Errors**: Reduced `ProtectedPermissions` from **7 → 0** by removing invalid privileged `<uses-permission>` entries from `AndroidManifest.xml`.
+- [ ] **Optional `PBKDF2_ITERATIONS` Bump**: Consider increasing `SecureCredentialManager.PBKDF2_ITERATIONS` (with backward-compatible hash format version) for stronger offline brute-force resistance.
+- [ ] **SQLite Employee Credential Hashing / Encryption**: Migrate local employee SQLite databases (`Su.db`, `AeroPara.db`, `wireharness.db`, `manufacturing.db`, `PoDocumentview.db`) to salted hashes or encrypted DB storage (`SQLCipher`).
+- [ ] **Fix `SessionManager.getSessionTimeoutHours()` Integer Division**: Avoid truncating sub-hour timeouts to `0` when formatting timeout messages.
 
 ---
 
-## 2. Code Structure & Cleanup Issues
+## 2. Architecture, Refactoring & Dead Code Cleanup
 
-- [x] **Consolidate Legacy Launcher Stack & Dead Code**:
-  - Removed legacy `HomeScreenActivity`, `AppDrawerActivity`, `AppListActivity`, `ThemeManager`, `HomeScreenGridManager`, `gesture/*`, and orphaned `.kt` files (`ItemGlowEffect.kt`, `AppInitializer.kt`). `ModernLauncherActivity` is now the single launcher.
-- [x] **Move Custom Wallpaper Decoding Off the UI Thread**:
-  - `WallpaperManager.loadCustomWallpaperBitmapOffThread()` decodes and crops bitmaps off the main thread.
-- [x] **Consolidate `docs/` Specs into `docs/DESIGN_NOTES.md`**:
-  - Replaced five verbose research/spec markdown files (~135 KB) with a single concise `docs/DESIGN_NOTES.md`.
-- [x] **Strip Commented-Out Blocks & Loose Root Scratch Files**:
-  - Cleaned `NetworkMonitorService.java` and removed loose backup files from the project root.
-- [ ] **Split Remaining Monolithic Classes**:
-  - `ModernLauncherActivity.java` (2,396 lines) — extract drawer, widget host, and animation helpers.
-  - `LoginActivity.java` (2,170 lines) — extract SQLite auth repository into a dedicated `AuthRepository`.
-  - `receivers/BrahmastraDeviceAdminReceiver.java` (1,121 lines) — separate OEM-specific policy helpers.
-  - `WallpaperStyleActivity.java` (1,039 lines) — extract section adapters/controllers.
-  - `AdminDashboardActivity.java` (930 lines) — split policy toggle binding and dialog helpers.
-  - `utils/AdvancedAnimationUtils.java` (903 lines) — prune unused animations.
-  - `MainActivity.java` (728 lines) — continue streamlining permission onboarding.
-
----
-
-## 3. Build, Testing & Quality Tooling
-
-- [x] **Narrow `app/proguard-rules.pro`**:
-  - Trimmed ProGuard/R8 keep rules down to 43 lines.
-- [x] **Convert Launcher Logo to Vector XML (`ic_launcher_logo.xml`)**:
-  - Replaced raster logo with pure `<vector>` XML drawable.
-- [x] **Add JVM Unit Tests**:
-  - `BrahmastraUnitTest.java` (6 tests: `AppInfoDiffCallback`, `AppConfig`, `SecureCredentialManager`, 12-hour clock formats, `SystemControlManager`) and `MonetColorEngineTest.java` (6 tests: WCAG contrast, monochrome, hue separation, hex, cache keys).
-- [ ] **Clean Up Remaining Lint Warnings & Unused Resources**:
-  - Resolve remaining warnings in `app/lint-baseline.xml` (including `UnusedResources`, `HardcodedText`, `InlinedApi`, `UnspecifiedRegisterReceiverFlag`, and `ProtectedPermissions`), remove duplicate `abortOnError` in `app/build.gradle.kts`, and re-enable `checkReleaseBuilds = true`.
-- [ ] **Configure Release Signing (`app/build.gradle.kts`)**:
-  - Add a `signingConfigs.release` block sourced from environment variables or a gitignored `keystore.properties` file.
-- [ ] **Expand Automated Test Coverage**:
-  - Replace template `ExampleUnitTest.java` / `ExampleInstrumentedTest.java`, add JVM tests for `SecurityAuditLogger`, `MdmPolicySyncManager`, `LockScreenProtectorService` matchers, and `AuthRepository`, and add Espresso UI tests for Login, Home, and Admin Dashboard.
-- [ ] **Evaluate AGP / `targetSdk` Upgrade & Unused Lottie Dependency**:
-  - Consider bumping `agp` patch (`8.13.0` → `8.13.2`), testing `targetSdk = 36`, and removing `lottie` (`LottieAnimationUtils.java`) if no longer used after `AppDrawerActivity` removal.
+- [x] **Single-Launcher Consolidation & Dead Code Removal**: Removed legacy `HomeScreenActivity`, `AppDrawerActivity`, `AppListActivity`, `ThemeManager`, `HomeScreenGridManager`, `DummyAccessibilityService`, `gesture/*`, orphaned `.kt` files, `SuggestedAppsAdapter` / `AppUsageTracker`, `LottieAnimationUtils` (+ `libs.lottie`), and 7 additional dead Java files (`EnhancedRecyclerViewAnimator`, `OEMKioskManager`, `EnhancedGestureDetector`, `WallpaperUtils`, `OEMOverlayManager`, `AppAdapter`, `GridSpacingItemDecoration`). Switched `libs.core.ktx` → `libs.core`.
+- [x] **`mobile` & `military` Product Flavors**: Configured `edition` flavor dimension (`com.example.brahmastra.mobile` with kiosk/login/radio-lock disabled vs `com.example.brahmastra.military` with full lockdown).
+- [x] **Refactored 4 Monolithic Classes**:
+  - `LoginActivity.java` (**1,190 lines**) ← extracted `repositories/AuthRepository.java` (**534 lines**).
+  - `receivers/BrahmastraDeviceAdminReceiver.java` (**244 lines**) ← extracted `managers/DeviceOwnerPolicyManager.java` (**831 lines**).
+  - `ModernLauncherActivity.java` (**2,691 lines**) ← extracted `controllers/LauncherGestureController.java` (**199 lines**) and `controllers/LauncherDragController.java` (**285 lines**).
+  - `WallpaperStyleActivity.java` (**1,228 lines**) ← extracted `utils/WallpaperStylePreviewBinder.java` (**203 lines**).
+- [x] **Consolidate `docs/` Specs**: Replaced five large markdown drafts (~135 KB) with concise `docs/DESIGN_NOTES.md`.
+- [ ] **Further Decompose Remaining Large Classes** *(optional)*:
+  - `ModernLauncherActivity.java` (2,691 lines)
+  - `WallpaperStyleActivity.java` (1,228 lines)
+  - `LoginActivity.java` (1,190 lines)
+  - `AdminDashboardActivity.java` (1,019 lines)
+  - `utils/AdvancedAnimationUtils.java` (903 lines)
+  - `MainActivity.java` (728 lines)
+  - `services/LockScreenProtectorService.java` (656 lines)
+  - `services/KioskPersistenceService.java` (599 lines)
+  - `WhitelistAppsActivity.java` (515 lines)
+  - `managers/SystemControlManager.java` (510 lines)
 
 ---
 
-## 4. Planned Feature Enhancements
+## 3. Build, Release Signing, Lint & Testing
 
-- [x] **Material 3 / Monet Dynamic Color & Wallpaper Hub**: Implemented `MonetColorScheme`, `MonetColorExtractor`, `DynamicColorApplier`, `ThemeHelper`, `WallpaperStyleActivity`, and 5 built-in widgets.
-- [x] **Audit Logging**: Implemented `SecurityAuditLogger` (`security_audit.log`) with Admin viewer.
-- [x] **Remote MDM Policy Sync**: Implemented `MdmPolicySyncManager` supporting Managed Configurations and HTTPS JSON policy sync.
-- [ ] **Hardened SQLite / Offline Auth Provisioning**: Migrate employee credential verification to salted hashes and/or encrypted DB storage.
+- [x] **Conditional Release Signing Config (`app/build.gradle.kts`)**: Added `keystore.properties` / env-var signing block and `keystore.properties.example` template.
+- [x] **Narrow `app/proguard-rules.pro`**: Trimmed down to **43 lines**.
+- [x] **Enable Release Lint Checks**: Enabled `checkReleaseBuilds = true` and removed duplicate `abortOnError` in `app/build.gradle.kts`.
+- [x] **Low-RAM Memory Optimization**: Tuned `IconCache` / `ThemedIconHelper` caching and added `onTrimMemory()` handling.
+- [ ] **Provision Real Release Keystore Outside Git**: Generate a local release `.jks` and create gitignored `keystore.properties` (see `keystore.properties.example`) before publishing signed release builds.
+- [ ] **Full On-Device Espresso & Device Owner Testing**: Run instrumented tests and end-to-end Device Owner verification (persistent HOME lock, Lock Task, Wi-Fi/BT restrictions, Power Off/QS guard, drag-and-drop slides) across real Android 10–15 devices.
+- [ ] **Continue Trimming Deferred Lint Checks**: Progressively fix remaining warnings in `app/lint-baseline.xml` and re-enable deferred checks (`MissingPermission`, `ObsoleteSdkInt`, `Deprecated`, `MissingSuperCall`).
+
+---
+
+## 4. Launcher Features & UX
+
+- [x] **Strict 5×5 Home Grid & Cascade Overflow**: Default `GRID_5X5` (`25` slots), centralized `WidgetRegistry.getWidgetRowCost()`, `HomePagesLayoutHelper.insertAndCascadeOverflow()` / `rebalancePages()`, dynamic right-edge slide creation, and auto-pruning empty slides.
+- [x] **Zone-Based Gestures & Clean Home Screen**: Removed empty dark dock bar and click-to-open-drawer, removed Quick Actions card, added "Apps" to long-press `HomeOptionsBottomSheet`, and implemented zero-allocation zone-based gestures.
+- [x] **12-Option iOS + Pixel Customization Suite**: Added `WidgetStyleHelper` supporting 6 clock styles, font, size, alignment, 12h/24h, seconds, date format, widget surface/radius, icon shapes/size, and label font with live preview.
+- [x] **Widget Resize/Reorder, Page Manager & Notification Badges**: Added interactive widget management, slide overview, and badge broadcasts (`ACTION_NOTIFICATION_BADGES_CHANGED`).
+- [ ] **Third-Party `AppWidgetHost` Widgets**: Support hosting external Android app widgets alongside Brahmastra's built-in Material 3 widgets.

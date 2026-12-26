@@ -52,11 +52,8 @@
     <color name="accent_green">#81C995</color>
     <color name="accent_yellow">#FDD663</color>
 <!-- Effects & Glass (Dark) -->
-<color name="glass_surface">#E61F2127</color>
-    <color name="glass_surface_strong">#F5111318</color>
     <color name="glass_surface_light">#E6282A31</color>
 <color name="glass_border">#444746</color>
-<color name="glass_inner_glow">#1FFFFFFF</color>
     <color name="glass_highlight">#1FFFFFFF</color>
     <color name="glass_shadow">#80000000</color>
 <!-- App Drawer Colors (Dark) -->

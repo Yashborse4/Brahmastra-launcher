@@ -5,15 +5,7 @@
     <!-- M3 Typography Ramp                                           -->
     <!-- ============================================================ -->
 
-    <style name="TextAppearance.Brahmastra.DisplayLarge" parent="TextAppearance.Material3.DisplayLarge">
-        <item name="android:textSize">57sp</item>
-        <item name="lineHeight">64sp</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:letterSpacing">-0.02</item>
-        <item name="android:textColor">?attr/colorOnSurface</item>
-    </style>
-
-    <style name="TextAppearance.Brahmastra.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
+<style name="TextAppearance.Brahmastra.DisplayMedium" parent="TextAppearance.Material3.DisplayMedium">
         <item name="android:textSize">45sp</item>
         <item name="lineHeight">52sp</item>
         <item name="android:fontFamily">sans-serif</item>
@@ -102,27 +94,7 @@
     <!-- M3 Shape Appearances                                         -->
     <!-- ============================================================ -->
 
-    <style name="ShapeAppearance.Brahmastra.Card20" parent="ShapeAppearance.Material3.MediumComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">20dp</item>
-    </style>
-
-    <style name="ShapeAppearance.Brahmastra.Card24" parent="ShapeAppearance.Material3.LargeComponent">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">24dp</item>
-    </style>
-
-    <style name="ShapeAppearance.Brahmastra.Card28" parent="ShapeAppearance.Material3.Corner.ExtraLarge">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">28dp</item>
-    </style>
-
-    <style name="ShapeAppearance.Brahmastra.Pill" parent="ShapeAppearance.Material3.Corner.Full">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">50%</item>
-    </style>
-
-    <style name="ShapeAppearance.Brahmastra.BottomSheet28" parent="">
+<style name="ShapeAppearance.Brahmastra.BottomSheet28" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSizeTopLeft">28dp</item>
         <item name="cornerSizeTopRight">28dp</item>
@@ -210,12 +182,7 @@
         <item name="android:textAppearance">@style/TextAppearance.Brahmastra.LabelMedium</item>
     </style>
 
-    <style name="Widget.Brahmastra.Chip.Action" parent="Widget.Material3.Chip.Assist">
-        <item name="chipCornerRadius">16dp</item>
-        <item name="android:textAppearance">@style/TextAppearance.Brahmastra.LabelMedium</item>
-    </style>
-
-    <!-- ============================================================ -->
+<!-- ============================================================ -->
     <!-- M3 AlertDialog & BottomSheet Overlays                        -->
     <!-- ============================================================ -->
 

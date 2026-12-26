@@ -41,6 +41,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.example.brahmastra.repositories.AuthRepository;
 import com.example.brahmastra.services.NetworkMonitorService;
 import com.example.brahmastra.utils.PermissionUtils;
 import com.example.brahmastra.utils.SecureCredentialManager;
@@ -801,183 +802,7 @@ public class LoginActivity extends BaseKioskActivity {
             }
             return new LoginResult(false, false, "", "Invalid credentials", true);
         }
-        return checkDatabaseCredentials(username, password);
-    }
-
-    /**
-     * Checks the username and password against the database for normal users.
-     */
-    private LoginResult checkDatabaseCredentials(String inputPBNumber, String inputPassword) {
-        Log.d(TAG, "Checking credentials for PB: " + inputPBNumber);
-
-        // Validate inputs
-        if (inputPBNumber == null || inputPassword == null) {
-            Log.e(TAG, "Null credentials provided");
-            return new LoginResult(false, false, "", "Please enter valid credentials", true);
-        }
-
-        // Regular user login: Check against database
-        int pbNumberInt;
-        try {
-            pbNumberInt = Integer.parseInt(inputPBNumber.trim());
-        } catch (NumberFormatException e) {
-            Log.e(TAG, "Invalid PB Number format: " + inputPBNumber, e);
-            return new LoginResult(false, false, "", "Invalid PB Number format - Please enter a valid numeric ID", true);
-        } catch (Exception e) {
-            Log.e(TAG, "Error parsing PB Number: " + inputPBNumber, e);
-            return new LoginResult(false, false, "", "Error processing credentials", true);
-        }
-
-        SQLiteDatabase db = null;
-        Cursor cursor = null;
-        File dbFile = null;
-        
-        try {
-            dbFile = getDatabaseFile();
-        } catch (Exception e) {
-            Log.e(TAG, "Error getting database file", e);
-            return new LoginResult(false, false, "", "Error accessing database file", true);
-        }
-
-        if (dbFile == null) {
-            Log.e(TAG, "Database file not found");
-            return new LoginResult(false, false, "", "Database file not found. Please ensure one of the supported database files is in the correct location.", true);
-        }
-        
-        // Get the detected database name for logging
-        String detectedDbName = "unknown";
-        try {
-            detectedDbName = detectAvailableDatabase();
-            if (detectedDbName == null) {
-                detectedDbName = "unknown";
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error detecting database name", e);
-        }
-
-        // Detect which table exists in the database
-        String detectedTableName = null;
-        try {
-            detectedTableName = detectAvailableTable(dbFile);
-        } catch (Exception e) {
-            Log.e(TAG, "Error detecting table name", e);
-        }
-        
-        if (detectedTableName == null) {
-            Log.e(TAG, "No valid table found in database");
-            return new LoginResult(false, false, "", "Database table not found. Please ensure the database contains either 'looms_user' or 'irs_employees' or 'login_user' table.", true);
-        }
-
-        try {
-            // FIX: Add database file existence and validity check before opening
-            if (!dbFile.exists()) {
-                Log.e(TAG, "Database file does not exist: " + dbFile.getAbsolutePath());
-                return new LoginResult(false, false, "", "Database file not found at expected location.", true);
-            }
-            
-            if (!dbFile.canRead()) {
-                Log.e(TAG, "Database file is not readable: " + dbFile.getAbsolutePath());
-                return new LoginResult(false, false, "", "Database file is not readable. Check file permissions.", true);
-            }
-            
-            if (dbFile.length() == 0) {
-                Log.e(TAG, "Database file is empty: " + dbFile.getAbsolutePath());
-                return new LoginResult(false, false, "", "Database file is empty or corrupted.", true);
-            }
-            
-            // Open the database
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-            
-            if (db == null) {
-                Log.e(TAG, "Failed to open database - db object is null");
-                return new LoginResult(false, false, "", "Cannot open database file.", true);
-            }
-            
-            // Prepare the query using the detected table name (verify password in constant time)
-            String query = "SELECT " + COL_ROLE + ", " + COL_EMP_NAME + ", " + COL_PASSWORD +
-                          " FROM " + detectedTableName +
-                          " WHERE " + COL_ID + " = ?";
-
-            Log.d(TAG, "Using table: " + detectedTableName + " for login query");
-
-            // Execute query with PB number parameter only
-            cursor = db.rawQuery(query, new String[]{String.valueOf(pbNumberInt)});
-
-            if (cursor == null) {
-                Log.e(TAG, "Query returned null cursor");
-                return new LoginResult(false, false, "", "Database query failed", true);
-            }
-
-            Log.d(TAG, "Executed query for user: " + pbNumberInt + ". Found " + cursor.getCount() + " records.");
-
-            while (cursor.moveToNext()) {
-                int pwdIdx = cursor.getColumnIndex(COL_PASSWORD);
-                String storedPwd = pwdIdx >= 0 ? cursor.getString(pwdIdx) : null;
-                if (!SecureCredentialManager.verifyStoredPassword(storedPwd, inputPassword)) {
-                    continue;
-                }
-
-                int roleIdx = cursor.getColumnIndex(COL_ROLE);
-                int nameIdx = cursor.getColumnIndex(COL_EMP_NAME);
-
-                String role = ROLE_USER; // Default to user role
-                String name = "";
-
-                try {
-                    if (roleIdx >= 0) {
-                        role = cursor.getString(roleIdx);
-                        if (role == null) role = ROLE_USER;
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Error reading role column", e);
-                }
-
-                try {
-                    if (nameIdx >= 0) {
-                        name = cursor.getString(nameIdx);
-                        if (name == null) name = "";
-                    }
-                } catch (Exception e) {
-                    Log.w(TAG, "Error reading name column", e);
-                }
-
-                Log.d(TAG, "Login successful from DB - Role: " + role + ", Name: " + name);
-                return new LoginResult(true, false, name, role); // isAdmin is always false for DB login
-            }
-            Log.w(TAG, "Invalid credentials in DB for user: " + pbNumberInt);
-            return new LoginResult(false, false, "", "Invalid credentials - Please check your ID and password", true);
-        } catch (SQLiteCantOpenDatabaseException coe) {
-            Log.e(TAG, "Cannot open database " + detectedDbName + ": " + coe.getMessage(), coe);
-            return new LoginResult(false, false, "", "Cannot open database file. It might be corrupt or inaccessible.", true);
-        } catch (SQLiteException sqle) {
-            Log.e(TAG, "SQLiteException accessing " + detectedDbName + ": " + sqle.getMessage(), sqle);
-            return new LoginResult(false, false, "", "Database error: " + sqle.getMessage(), true);
-        } catch (IllegalStateException ise) {
-            Log.e(TAG, "IllegalStateException during database access: " + ise.getMessage(), ise);
-            return new LoginResult(false, false, "", "Database is in an invalid state.", true);
-        } catch (Exception e) {
-            Log.e(TAG, "Unexpected exception accessing " + detectedDbName + ": " + e.getMessage(), e);
-            return new LoginResult(false, false, "", "An unexpected error occurred during login.", true);
-        } finally {
-            // Ensure resources are properly closed
-            try {
-                if (cursor != null && !cursor.isClosed()) {
-                    cursor.close();
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Error closing cursor", e);
-            }
-            
-            try {
-                if (db != null && db.isOpen()) {
-                    db.close();
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Error closing database", e);
-            }
-            
-            Log.d(TAG, "Database resources cleanup complete.");
-        }
+        return AuthRepository.checkDatabaseCredentials(this, username, password);
     }
 
     private void promptDefaultLauncherAfterLogin(boolean isAdmin) {
@@ -1253,290 +1078,87 @@ public class LoginActivity extends BaseKioskActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.db_import_title)
             .setMessage(R.string.db_import_message)
-            .setPositiveButton(R.string.btn_yes, (dialog, which) -> {
-                // DIRECT COPY ATTEMPT - Since this is an admin app
-                directCopyDatabaseWithRoot();
-            })
+            .setPositiveButton(R.string.btn_yes, (dialog, which) -> runDatabaseImport(true))
             .setNegativeButton(R.string.btn_cancel, null)
             .show();
     }
 
-    /**
-     * Attempt direct copy with root/admin privileges without using permissions
-     * This is a more aggressive approach for admin apps
-     */
-    private void directCopyDatabaseWithRoot() {
+    private void runDatabaseImport(boolean showDiagnosticDialog) {
         try {
-            // Show progress during import
-            progressBar.setVisibility(View.VISIBLE);
-
-            // Create multiple threads to try different methods in parallel
-            // This improves the chances of success on different device configurations
-            new Thread(() -> {
-                String debugDetail = "Starting database copy operation\n";
-                boolean success = false;
-
-                try {
-                    // First detect which database is available
-                    String detectedDbName = detectAvailableDatabase();
-                    if (detectedDbName == null) {
-                        debugDetail += "No database detected from possible options, using AeroPara.db as fallback\n";
-                        detectedDbName = "AeroPara.db";
-                    } else {
-                        debugDetail += "Detected database: " + detectedDbName + "\n";
-                    }
-                    
-                    // Define source paths to try (in order of priority)
-                    String[] possibleSourcePaths = {
-                        Environment.getExternalStorageDirectory() + "/Download/" + DB_DIR + "/" + detectedDbName,
-                        "/storage/emulated/0/Download/" + DB_DIR + "/" + detectedDbName
-                    };
-
-                    // Define destination file in app's databases directory
-                    File destDir = getApplicationContext().getDatabasePath(detectedDbName).getParentFile();
-                    File destFile = new File(destDir, detectedDbName);
-
-                    // Create parent directory if it doesn't exist
-                    if (!destDir.exists()) {
-                        boolean mkdirSuccess = destDir.mkdirs();
-                        debugDetail += "Created directory structure: " + mkdirSuccess + "\n";
-                    }
-
-                    debugDetail += "Destination directory path: " + destDir.getAbsolutePath() + "\n";
-                    debugDetail += "Destination directory exists: " + destDir.exists() + "\n";
-                    debugDetail += "Destination directory writable: " + destDir.canWrite() + "\n";
-
-                    // Print all possible source paths to try
-                    for (String path : possibleSourcePaths) {
-                        File testFile = new File(path);
-                        debugDetail += "Testing path: " + path + 
-                            " (exists: " + testFile.exists() + 
-                            ", readable: " + (testFile.exists() ? testFile.canRead() : "N/A") + 
-                            ", size: " + (testFile.exists() ? testFile.length() : "N/A") + ")\n";
-                    }
-
-                    // Copy database using standard Java file I/O (no root/shell execution)
-                    if (!success) {
-                        for (String sourcePath : possibleSourcePaths) {
-                            File sourceFile = new File(sourcePath);
-                            if (sourceFile.exists() && sourceFile.canRead()) {
-                                try {
-                                    // Create a new FileInputStream for the source file
-                                    FileInputStream fis = new FileInputStream(sourceFile);
-                                    FileOutputStream fos = new FileOutputStream(destFile);
-
-                                    // Prepare buffer for file copy
-                                    byte[] buffer = new byte[8192]; // Larger buffer for better performance
-                                    int length;
-                                    long totalCopied = 0;
-
-                                    // Copy file
-                                    while ((length = fis.read(buffer)) > 0) {
-                                        fos.write(buffer, 0, length);
-                                        totalCopied += length;
-                                    }
-
-                                    // Close streams
-                                    fos.flush();
-                                    fos.close();
-                                    fis.close();
-
-                                    if (destFile.exists() && destFile.length() > 0) {
-                                        debugDetail += "SUCCESS: Copied with Java IO (" + totalCopied + 
-                                                   " bytes) using path: " + sourcePath + "\n";
-                                        success = true;
-                                        break;
-                                    } else {
-                                        debugDetail += "FAILED: Java IO copy resulted in empty file for path: " + 
-                                                   sourcePath + "\n";
-                                    }
-                                } catch (Exception e) {
-                                    debugDetail += "ERROR: Java IO exception for path " + sourcePath + 
-                                               ": " + e.getMessage() + "\n";
-                                }
-                            } else {
-                                debugDetail += "FAILED: Source file not accessible at " + sourcePath + "\n";
-                            }
-                        }
-                    }
-
-                    // APPROACH 4: Try creating the database from scratch if small enough
-                    if (!success) {
-                        try {
-                            // Create a sample database
-                            debugDetail += "ATTEMPT: Creating new database from scratch\n";
-
-                            // Create a new SQLite database
-                            SQLiteDatabase db = 
-                                android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(destFile, null);
-
-                            // Create a test table
-                            db.execSQL("CREATE TABLE IF NOT EXISTS aeropara_test (id INTEGER PRIMARY KEY, name TEXT)");
-                            db.execSQL("INSERT INTO aeropara_test (name) VALUES ('test_data')");
-
-                            // Close the database
-                            db.close();
-
-                            if (destFile.exists() && destFile.length() > 0) {
-                                debugDetail += "PARTIAL SUCCESS: Created new empty database (not a proper import)\n";
-                                success = true;
-                            }
-                        } catch (Exception e) {
-                            debugDetail += "ERROR: Failed to create new database: " + e.getMessage() + "\n";
-                        }
-                    }
-
-                    // APPROACH 5: Try copying to external cache first, then to internal
-                    if (!success) {
-                        try {
-                            debugDetail += "ATTEMPT: Two-stage copy via external cache\n";
-
-                            // First, download a copy to our own cache directory
-                            File cacheFile = new File(getExternalCacheDir(), detectedDbName);
-
-                            // Try to use Android's DownloadManager to bypass restrictions
-                            try {
-                                android.app.DownloadManager downloadManager = 
-                                    (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-
-                                // Simulate copying from local storage using DownloadManager's access
-                                // This sometimes works around permission issues on some devices
-                                android.net.Uri uri = android.net.Uri.parse("file:///storage/emulated/0/Download/" + DB_DIR + "/" + detectedDbName);
-                                android.app.DownloadManager.Request request = 
-                                    new android.app.DownloadManager.Request(uri);
-
-                                request.setDestinationUri(android.net.Uri.fromFile(cacheFile));
-                                request.setVisibleInDownloadsUi(false);
-
-                                long downloadId = downloadManager.enqueue(request);
-
-                                // Wait for download to complete (this is a hack, but might work)
-                                Thread.sleep(2000);
-
-                                if (cacheFile.exists() && cacheFile.length() > 0) {
-                                    // Now copy from cache to internal storage
-                                    FileInputStream fis = new FileInputStream(cacheFile);
-                                    FileOutputStream fos = new FileOutputStream(destFile);
-
-                                    // Prepare buffer for file copy
-                                    byte[] buffer = new byte[8192]; // Larger buffer for better performance
-                                    int length;
-
-                                    while ((length = fis.read(buffer)) > 0) {
-                                        fos.write(buffer, 0, length);
-                                    }
-
-                                    fos.flush();
-                                    fos.close();
-                                    fis.close();
-
-                                    if (destFile.exists() && destFile.length() > 0) {
-                                        debugDetail += "SUCCESS: Two-stage copy via external cache\n";
-                                        success = true;
-                                    }
-                                }
-                            } catch (Exception e) {
-                                debugDetail += "ERROR: DownloadManager approach failed: " + e.getMessage() + "\n";
-                            }
-                        } catch (Exception e) {
-                            debugDetail += "ERROR: Two-stage copy failed: " + e.getMessage() + "\n";
-                        }
-                    }
-                } catch (Exception e) {
-                    debugDetail += "CRITICAL ERROR in copy process: " + e.getMessage() + "\n";
-                }
-
-                // Log full debug information
-                Log.d(TAG, "Database copy debug log:\n" + debugDetail);
-
-                // Return result based on success
-                final boolean finalSuccess = success;
-                final String finalDebugDetail = debugDetail;
-
-                runOnUiThread(() -> {
-                    if (isBeingDestroyed || isFinishing() || progressBar == null) {
+            if (progressBar != null) {
+                progressBar.setVisibility(View.VISIBLE);
+            }
+            executorService.execute(() -> {
+                AuthRepository.DbImportResult result = AuthRepository.copyDatabaseFromSources(this);
+                Log.d(TAG, "Database import log:\n" + result.debugDetail);
+                mainThreadHandler.post(() -> {
+                    if (isBeingDestroyed || isFinishing()) {
                         return;
                     }
-                    progressBar.setVisibility(View.GONE);
-
-                    if (finalSuccess) {
-                        // Show success message
+                    if (progressBar != null) {
+                        progressBar.setVisibility(View.GONE);
+                    }
+                    if (result.success) {
                         Toast.makeText(LoginActivity.this, R.string.db_update_success, Toast.LENGTH_SHORT).show();
-                    } else {
-                        // Show failure with detailed diagnostic information
+                    } else if (showDiagnosticDialog) {
                         new MaterialAlertDialogBuilder(LoginActivity.this)
                             .setTitle("Import Failed - Technical Details")
-                            .setMessage("Please show these details to technical support:\n\n" + finalDebugDetail)
+                            .setMessage("Please show these details to technical support:\n\n" + result.debugDetail)
                             .setPositiveButton("Copy Details", (dialog, which) -> {
-                                // Copy diagnostic info to clipboard for support
-                                android.content.ClipboardManager clipboard = 
+                                android.content.ClipboardManager clipboard =
                                     (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                android.content.ClipData clip = 
-                                    android.content.ClipData.newPlainText("Database Import Diagnostics", finalDebugDetail);
+                                android.content.ClipData clip =
+                                    android.content.ClipData.newPlainText("Database Import Diagnostics", result.debugDetail);
                                 clipboard.setPrimaryClip(clip);
                                 Toast.makeText(LoginActivity.this, "Diagnostic info copied to clipboard", Toast.LENGTH_SHORT).show();
-
-                                // Try the legacy approach as fallback
                                 attemptLegacyImport();
                             })
-                            .setNegativeButton("Try Fallback Method", (dialog, which) -> {
-                                // Try the next best approach
-                                attemptLegacyImport();
-                            })
+                            .setNegativeButton("Try Fallback Method", (dialog, which) -> attemptLegacyImport())
                             .show();
+                    } else {
+                        Toast.makeText(LoginActivity.this,
+                            result.message.isEmpty() ? getString(R.string.db_import_failed) : result.message,
+                            Toast.LENGTH_LONG).show();
+                        showManualCopyInstructions();
                     }
                 });
-            }).start();
+            });
         } catch (Exception e) {
-            Log.e(TAG, "Error initiating direct database import", e);
+            Log.e(TAG, "Error initiating database import", e);
             if (progressBar != null) progressBar.setVisibility(View.GONE);
             Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
-
-            // Try legacy approach if initial approach fails completely
-            attemptLegacyImport();
+            showManualCopyInstructions();
         }
     }
 
-    /**
-     * Attempts to import using legacy Android file access methods
-     * as a fallback when aggressive methods fail
-     */
     private void attemptLegacyImport() {
         try {
-            // Try obtaining storage permissions
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // For Android 11+, request all files access
                 if (!Environment.isExternalStorageManager()) {
                     try {
                         Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
                         intent.setData(Uri.parse("package:" + getPackageName()));
                         startActivity(intent);
-
                         Toast.makeText(this, "Please grant 'All files access' permission and try again",
                                 Toast.LENGTH_LONG).show();
                     } catch (Exception e) {
                         Log.e(TAG, "Error requesting all files access", e);
-
-                        // Show instructions for manual copy if all else fails
                         showManualCopyInstructions();
                     }
                 } else {
-                    // We have all files access, make one more attempt
-                    importAeroParaDatabase();
+                    runDatabaseImport(false);
                 }
             } else {
-                // For Android 10 and below, use standard permissions
-                if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != 
-                        PackageManager.PERMISSION_GRANTED) {
+                if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(
                         new String[]{
-                            android.Manifest.permission.READ_EXTERNAL_STORAGE,
-                            android.Manifest.permission.WRITE_EXTERNAL_STORAGE
-                        }, 
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                        },
                         REQUEST_STORAGE_PERMISSION);
                 } else {
-                    // Try standard import
-                    importAeroParaDatabase();
+                    runDatabaseImport(false);
                 }
             }
         } catch (Exception e) {
@@ -1545,575 +1167,24 @@ public class LoginActivity extends BaseKioskActivity {
         }
     }
 
-    /**
-     * Shows the result of the database import operation
-     * @param success whether the import was successful
-     * @param messageResId the resource ID of the message to show
-     */
-    private void showImportResult(boolean success, int messageResId) {
-        if (success) {
-            Toast.makeText(this, R.string.db_update_success, Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, messageResId, Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /**
-     * Imports the AeroPara.db file from Downloads/App/AeroPara.db to app's data directory
-     * Using standard Android file operations
-     */
-    private void importAeroParaDatabase() {
-        try {
-            // Show progress during import
-            progressBar.setVisibility(View.VISIBLE);
-
-            // Create a thread for the file copy operation
-            new Thread(() -> {
-                boolean success = false;
-                String errorMessage = "";
-
-                try {
-                    // First detect which database is available
-                    String detectedDbName = detectAvailableDatabase();
-                    if (detectedDbName == null) {
-                        detectedDbName = "AeroPara.db"; // Fallback
-                    }
-                    
-                    // Try multiple source locations
-                    String[] possibleSourcePaths = {
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + "/App/" + detectedDbName,
-                        "/storage/emulated/0/Download/App/" + detectedDbName
-
-                    };
-
-                    // Destination in app's internal storage
-                    File destDir = getApplicationContext().getDatabasePath(detectedDbName).getParentFile();
-                    File destFile = new File(destDir, detectedDbName);
-
-                    // Create parent directory if it doesn't exist
-                    if (!destDir.exists()) {
-                        destDir.mkdirs();
-                    }
-
-                    // Try each possible source path
-                    for (String sourcePath : possibleSourcePaths) {
-                        File sourceFile = new File(sourcePath);
-
-                        if (sourceFile.exists() && sourceFile.canRead()) {
-                            Log.d(TAG, "Found database file at: " + sourcePath);
-
-                            try {
-                                // Create a new FileInputStream for the source file
-                                FileInputStream fis = new FileInputStream(sourceFile);
-                                FileOutputStream fos = new FileOutputStream(destFile);
-
-                                // Prepare buffer for file copy
-                                byte[] buffer = new byte[8192]; // Larger buffer for better performance
-                                int length;
-                                while ((length = fis.read(buffer)) > 0) {
-                                    fos.write(buffer, 0, length);
-                                }
-                                fos.flush();
-
-                                // Close streams
-                                fos.close();
-                                fis.close();
-
-                                Log.d(TAG, "Database imported successfully from " + 
-                                       sourceFile.getAbsolutePath() + " to " + 
-                                       destFile.getAbsolutePath());
-
-                                success = true;
-                                break;  // Exit the loop if successful
-                            } catch (Exception e) {
-                                Log.e(TAG, "Error copying from " + sourcePath, e);
-                                errorMessage = "Error: " + e.getMessage();
-                            }
-                        }
-                    }
-
-                    if (!success) {
-                        Log.e(TAG, "Could not find or copy database from any of the tried locations");
-                        errorMessage = "Database file not found in the expected locations";
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error importing database: " + e.getMessage(), e);
-                    errorMessage = "Import error: " + e.getMessage();
-                    success = false;
-                }
-
-                // Final success status
-                final boolean finalSuccess = success;
-                final String finalErrorMessage = errorMessage;
-
-                // Show result on UI thread
-                runOnUiThread(() -> {
-                    if (isBeingDestroyed || isFinishing() || progressBar == null) {
-                        return;
-                    }
-                    progressBar.setVisibility(View.GONE);
-
-                    if (finalSuccess) {
-                        Toast.makeText(LoginActivity.this, R.string.db_update_success, Toast.LENGTH_SHORT).show();
-                    } else {
-                        // Show failure message
-                        Toast.makeText(LoginActivity.this, 
-                            finalErrorMessage.isEmpty() ? getString(R.string.db_import_failed) : finalErrorMessage, 
-                            Toast.LENGTH_LONG).show();
-
-                        // Show manual instructions as last resort
-                        showManualCopyInstructions();
-                    }
-                });
-            }).start();
-        } catch (Exception e) {
-            Log.e(TAG, "Error initiating database import", e);
-            if (progressBar != null) progressBar.setVisibility(View.GONE);
-            Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            showManualCopyInstructions();
-        }
-    }
-
-    /**
-     * Show instructions for manual copy as absolute last resort
-     */
     private void showManualCopyInstructions() {
-        // Detect which database should be used
-        String detectedDbName = detectAvailableDatabase();
-        if (detectedDbName == null) {
-            detectedDbName = "one of: " + java.util.Arrays.toString(POSSIBLE_DB_NAMES);
-        }
-        
-        // Create a copy of the database in the app's directory to make manual copy easier
-        File destDir = getApplicationContext().getDatabasePath("AeroPara.db").getParentFile();
-        if (destDir != null && !destDir.exists()) {
-            destDir.mkdirs();
-        }
-
-        // Get readable path for the user 
+        String detectedDbName = AuthRepository.getFallbackDbDisplayName(this);
+        File destDir = AuthRepository.getInternalDbDirectory(this);
         String dbPath = (destDir != null) ? destDir.getAbsolutePath() : "App databases directory";
 
         new MaterialAlertDialogBuilder(this)
             .setTitle("Manual Copy Required")
-            .setMessage("Please copy " + detectedDbName + " from Downloads/" + DB_DIR + " to this location:\n\n" + dbPath + 
-                       "\n\nAfter copying, try importing again.")
+            .setMessage("Please copy " + detectedDbName + " from Downloads/" + AuthRepository.DB_DIR
+                    + " to this location:\n\n" + dbPath + "\n\nAfter copying, try importing again.")
             .setPositiveButton("Copy Path", (dialog, which) -> {
-                // Copy path to clipboard for easier manual copy
-                android.content.ClipboardManager clipboard = 
+                android.content.ClipboardManager clipboard =
                     (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                android.content.ClipData clip = 
+                android.content.ClipData clip =
                     android.content.ClipData.newPlainText("Database Path", dbPath);
                 clipboard.setPrimaryClip(clip);
                 Toast.makeText(this, "Path copied to clipboard", Toast.LENGTH_SHORT).show();
             })
             .setNegativeButton("OK", null)
             .show();
-    }
-
-    /**
-     * Detects which table exists in the database
-     * @param dbFile the database file to check
-     * @return the name of the available table, or null if none found
-     */
-    private String detectAvailableTable(File dbFile) {
-        if (TABLE_EMPLOYEES != null) {
-            return TABLE_EMPLOYEES; // Already detected
-        }
-        
-        if (dbFile == null) {
-            Log.w(TAG, "Database file is null");
-            return null;
-        }
-        
-        if (!dbFile.exists()) {
-            Log.w(TAG, "Database file does not exist: " + dbFile.getAbsolutePath());
-            return null;
-        }
-        
-        if (!dbFile.canRead()) {
-            Log.w(TAG, "Database file is not readable: " + dbFile.getAbsolutePath());
-            return null;
-        }
-        
-        if (dbFile.length() == 0) {
-            Log.w(TAG, "Database file is empty: " + dbFile.getAbsolutePath());
-            return null;
-        }
-        
-        SQLiteDatabase db = null;
-        Cursor cursor = null;
-        
-        try {
-            // Open the database
-            db = SQLiteDatabase.openDatabase(dbFile.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
-            
-            if (db == null) {
-                Log.e(TAG, "Failed to open database - db object is null");
-                return null;
-            }
-            
-            // Check each possible table name
-            for (String tableName : POSSIBLE_TABLE_NAMES) {
-                if (tableName == null || tableName.trim().isEmpty()) {
-                    continue;
-                }
-                
-                try {
-                    // Try to query the table to see if it exists
-                    cursor = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", new String[]{tableName});
-                    
-                    if (cursor != null && cursor.getCount() > 0) {
-                        Log.d(TAG, "Found table: " + tableName + " in database: " + dbFile.getAbsolutePath());
-                        TABLE_EMPLOYEES = tableName; // Cache the result
-                        return tableName;
-                    }
-                } catch (SQLiteException se) {
-                    Log.w(TAG, "SQLiteException checking table " + tableName + ": " + se.getMessage());
-                } catch (Exception e) {
-                    Log.w(TAG, "Error checking table " + tableName + ": " + e.getMessage());
-                } finally {
-                    try {
-                        if (cursor != null && !cursor.isClosed()) {
-                            cursor.close();
-                            cursor = null;
-                        }
-                    } catch (Exception e) {
-                        Log.w(TAG, "Error closing cursor for table " + tableName, e);
-                    }
-                }
-            }
-            
-            Log.w(TAG, "No valid table found from possible options: " + java.util.Arrays.toString(POSSIBLE_TABLE_NAMES));
-            return null;
-            
-        } catch (SQLiteCantOpenDatabaseException coe) {
-            Log.e(TAG, "Cannot open database for table detection: " + coe.getMessage(), coe);
-            return null;
-        } catch (SQLiteException se) {
-            Log.e(TAG, "SQLite error detecting table: " + se.getMessage(), se);
-            return null;
-        } catch (Exception e) {
-            Log.e(TAG, "Unexpected error detecting available table: " + e.getMessage(), e);
-            return null;
-        } finally {
-            try {
-                if (cursor != null && !cursor.isClosed()) {
-                    cursor.close();
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Error closing cursor during cleanup", e);
-            }
-            
-            try {
-                if (db != null && db.isOpen()) {
-                    db.close();
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Error closing database during table detection", e);
-            }
-        }
-    }
-
-    /**
-     * Detects which database file is available from the possible options
-     * @return the name of the available database file, or null if none found
-     */
-    private String detectAvailableDatabase() {
-        if (DB_NAME != null) {
-            return DB_NAME; // Already detected
-        }
-        
-        try {
-            // Priority order of base directories to check
-            List<String> possibleBasePaths = new ArrayList<>();
-            
-            // HIGHEST PRIORITY: /storage/emulated/0/Download/App/ (where your files are located)
-            possibleBasePaths.add("/storage/emulated/0/Download/App");
-            
-            // Add other possible base directories in priority order
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            File appDir = new File(downloadsDir, DB_DIR);
-            File aeroParaDir = new File(appDir, DB_SUBDIR);
-            
-            possibleBasePaths.add(appDir.getAbsolutePath());
-            possibleBasePaths.add(aeroParaDir.getAbsolutePath());
-            possibleBasePaths.add(downloadsDir.getAbsolutePath());
-            possibleBasePaths.add("/storage/emulated/0/Download");
-            possibleBasePaths.add(getFilesDir().getAbsolutePath());
-            possibleBasePaths.add(Environment.getExternalStorageDirectory().getAbsolutePath());
-            
-            StringBuilder logMsg = new StringBuilder("Detecting database files:\n");
-            
-            // Check each database name in each possible location
-            for (String dbName : POSSIBLE_DB_NAMES) {
-                logMsg.append("Checking for database: ").append(dbName).append("\n");
-                
-                for (String basePath : possibleBasePaths) {
-                    File dbFile = new File(basePath, dbName);
-                    String fullPath = dbFile.getAbsolutePath();
-                    
-                    logMsg.append("  - ").append(fullPath);
-                    
-                    if (dbFile.exists()) {
-                        if (dbFile.canRead() && dbFile.length() > 0) {
-                            logMsg.append(" (FOUND - READABLE, size: ").append(dbFile.length()).append(" bytes)\n");
-                            Log.d(TAG, logMsg.toString());
-                            Log.i(TAG, "Successfully detected database: " + dbName + " at " + fullPath);
-                            DB_NAME = dbName; // Cache the result
-                            return dbName;
-                        } else {
-                            logMsg.append(" (FOUND - NOT READABLE or EMPTY)\n");
-                        }
-                    } else {
-                        logMsg.append(" (NOT FOUND)\n");
-                    }
-                }
-                logMsg.append("\n");
-            }
-            
-            // Log the complete search results
-            Log.w(TAG, logMsg.toString());
-            
-            // Also check app's internal database directory as fallback
-            logMsg.append("Checking internal app database directory:\n");
-            for (String dbName : POSSIBLE_DB_NAMES) {
-                File internalDbFile = getApplicationContext().getDatabasePath(dbName);
-                String fullPath = internalDbFile.getAbsolutePath();
-                
-                logMsg.append("  - ").append(fullPath);
-                
-                if (internalDbFile.exists()) {
-                    if (internalDbFile.canRead() && internalDbFile.length() > 0) {
-                        logMsg.append(" (FOUND - READABLE, size: ").append(internalDbFile.length()).append(" bytes)\n");
-                        Log.d(TAG, logMsg.toString());
-                        Log.i(TAG, "Successfully detected internal database: " + dbName + " at " + fullPath);
-                        DB_NAME = dbName; // Cache the result
-                        return dbName;
-                    } else {
-                        logMsg.append(" (FOUND - NOT READABLE or EMPTY)\n");
-                    }
-                } else {
-                    logMsg.append(" (NOT FOUND)\n");
-                }
-            }
-            
-            Log.w(TAG, logMsg.toString());
-            Log.w(TAG, "No database file found from possible options: " + java.util.Arrays.toString(POSSIBLE_DB_NAMES));
-            return null;
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error detecting available database", e);
-            return null;
-        }
-    }
-
-    private File getDatabaseFile() {
-        try {
-            // First detect which database is available
-            String detectedDbName = detectAvailableDatabase();
-            if (detectedDbName == null) {
-                Log.w(TAG, "No database detected, using default AeroPara.db");
-                detectedDbName = "AeroPara.db"; // Fallback to default
-                DB_NAME = detectedDbName;
-            }
-            // List of possible database locations to try (in priority order)
-            List<File> possibleDbLocations = new ArrayList<>();
-            
-            // 1. HIGHEST PRIORITY: /storage/emulated/0/Download/App/ (where your files are located)
-            possibleDbLocations.add(new File("/storage/emulated/0/Download/App", detectedDbName));
-            
-            // 2. Try other App directory variations
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            File appDir = new File(downloadsDir, DB_DIR);
-            File aeroParaDir = new File(appDir, DB_SUBDIR);
-            possibleDbLocations.add(new File(appDir, detectedDbName));
-            possibleDbLocations.add(new File(aeroParaDir, detectedDbName));
-            
-            // 3. Try Downloads directory
-            possibleDbLocations.add(new File(downloadsDir, detectedDbName));
-            possibleDbLocations.add(new File("/storage/emulated/0/Download", detectedDbName));
-            
-            // 4. Try internal app storage
-            possibleDbLocations.add(new File(getFilesDir(), detectedDbName));
-            possibleDbLocations.add(getApplicationContext().getDatabasePath(detectedDbName));
-            
-            // 5. Try external storage root
-            possibleDbLocations.add(new File(Environment.getExternalStorageDirectory(), detectedDbName));
-            
-            StringBuilder logMsg = new StringBuilder("Checking database files:\n");
-            
-            // Check each location
-            for (File dbFile : possibleDbLocations) {
-                logMsg.append("- ").append(dbFile.getAbsolutePath());
-                if (dbFile.exists()) {
-                    logMsg.append(" (EXISTS, size: ").append(dbFile.length()).append(" bytes)");
-                    if (dbFile.canRead()) {
-                        logMsg.append(" - READABLE");
-                        Log.d(TAG, logMsg.toString());
-                        Log.d(TAG, "Using database file: " + dbFile.getAbsolutePath());
-                        return dbFile;
-                    } else {
-                        logMsg.append(" - NOT READABLE");
-                    }
-                } else {
-                    logMsg.append(" (NOT FOUND)");
-                }
-                logMsg.append("\n");
-            }
-            
-            // Log the results if no suitable file was found
-            Log.w(TAG, logMsg.toString());
-            Log.w(TAG, "No readable database file found in any location");
-            
-            // Return the app's internal database path as a last resort
-            // This allows creating a new DB if needed
-            return getApplicationContext().getDatabasePath(detectedDbName);
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error getting database file", e);
-            
-            // Return internal database path as fallback
-            try {
-                String fallbackDbName = (DB_NAME != null) ? DB_NAME : "AeroPara.db";
-                return getApplicationContext().getDatabasePath(fallbackDbName);
-            } catch (Exception ex) {
-                Log.e(TAG, "Error getting fallback database path", ex);
-                return null;
-            }
-        }
-    }
-
-
-    /**
-     * Imports the database from downloads directory to app's internal storage
-     */
-    private void importDatabase() {
-        try {
-            // Check storage permission (version-aware for Android 11+/13+)
-            boolean hasStorage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? Environment.isExternalStorageManager()
-                    : ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                            == PackageManager.PERMISSION_GRANTED;
-            if (!hasStorage && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                Log.w(TAG, "Storage permission not granted, requesting");
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                        REQUEST_STORAGE_PERMISSION);
-                return;
-            }
-            
-            // First detect which database is available
-            String detectedDbName = null;
-            try {
-                detectedDbName = detectAvailableDatabase();
-            } catch (Exception e) {
-                Log.e(TAG, "Error detecting database", e);
-            }
-            
-            if (detectedDbName == null) {
-                Log.w(TAG, "No database detected, using fallback");
-                detectedDbName = "AeroPara.db"; // Fallback
-            }
-
-            // Source file in Downloads
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            if (downloadsDir == null) {
-                Log.e(TAG, "Could not access downloads directory");
-                showError("Unable to access downloads directory");
-                return;
-            }
-            
-            File sourceFile = new File(downloadsDir, DB_DIR + "/" + detectedDbName);
-
-            // Destination in app's internal storage
-            File destFile = null;
-            try {
-                destFile = getApplicationContext().getDatabasePath(detectedDbName);
-            } catch (Exception e) {
-                Log.e(TAG, "Error getting destination path", e);
-                showError("Error accessing app storage");
-                return;
-            }
-
-            if (!sourceFile.exists()) {
-                Log.w(TAG, "Source file not found at: " + sourceFile.getAbsolutePath());
-                // Try alternative locations
-                File appDir = new File(downloadsDir, DB_DIR);
-                File aeroParaDir = new File(appDir, DB_SUBDIR);
-                File altSourceFile = new File(aeroParaDir, detectedDbName);
-                
-                if (altSourceFile.exists()) {
-                    Log.d(TAG, "Found database at alternative location: " + altSourceFile.getAbsolutePath());
-                    sourceFile = altSourceFile;
-                } else {
-                    Log.e(TAG, "Database file not found in any location");
-                    showError("Database file not found in Downloads/App directory");
-                    return;
-                }
-            }
-            
-            if (!sourceFile.canRead()) {
-                Log.e(TAG, "Source file is not readable: " + sourceFile.getAbsolutePath());
-                showError("Cannot read database file. Check file permissions.");
-                return;
-            }
-
-            FileInputStream in = null;
-            FileOutputStream out = null;
-            
-            try {
-                // Ensure parent directory exists
-                if (destFile != null && destFile.getParentFile() != null) {
-                    boolean dirsCreated = destFile.getParentFile().mkdirs();
-                    Log.d(TAG, "Parent directories created: " + dirsCreated);
-                }
-
-                // Copy file
-                in = new FileInputStream(sourceFile);
-                out = new FileOutputStream(destFile);
-
-                byte[] buffer = new byte[8192]; // Larger buffer for better performance
-                int length;
-                long totalBytesCopied = 0;
-                
-                while ((length = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, length);
-                    totalBytesCopied += length;
-                }
-                
-                // Ensure data is flushed to disk
-                out.flush();
-
-                Log.d(TAG, "Database imported successfully: " + totalBytesCopied + " bytes copied");
-                Toast.makeText(this, "Database imported successfully", Toast.LENGTH_SHORT).show();
-            } catch (IOException e) {
-                Log.e(TAG, "IOException during database import", e);
-                showError("Error importing database: " + e.getMessage());
-            } catch (Exception e) {
-                Log.e(TAG, "Unexpected error during database import", e);
-                showError("Unexpected error importing database");
-            } finally {
-                // Properly close streams
-                if (in != null) {
-                    try {
-                        in.close();
-                    } catch (IOException e) {
-                        Log.e(TAG, "Error closing input stream", e);
-                    }
-                }
-                
-                if (out != null) {
-                    try {
-                        out.flush();
-                        out.close();
-                    } catch (IOException e) {
-                        Log.e(TAG, "Error closing output stream", e);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Critical error in importDatabase", e);
-            showError("Critical error importing database");
-        }
     }
 }

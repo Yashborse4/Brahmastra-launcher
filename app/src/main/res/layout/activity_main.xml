@@ -120,7 +120,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="Brahmastra Setup"
+                    android:text="@string/ui_brahmastra_setup"
                     android:textColor="@color/onBackground"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -130,7 +130,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Tap any permission or use Grant Next to finish setup"
+                    android:text="@string/ui_tap_any_permission_or_use_grant_next"
                     android:textColor="@color/secondary"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -144,7 +144,7 @@
                 android:paddingTop="6dp"
                 android:paddingEnd="12dp"
                 android:paddingBottom="6dp"
-                android:text="0 / 9"
+                android:text="@string/ui_label_0_9"
                 android:textColor="?attr/colorOnSecondaryContainer"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -180,7 +180,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:text="Continue" />
+                android:text="@string/ui_continue" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/buttonGrantNext"
@@ -188,7 +188,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1.3"
-                android:text="Grant Next" />
+                android:text="@string/ui_grant_next" />
         </LinearLayout>
     </LinearLayout>
 

@@ -1,63 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Modern M3 Button Styles -->
-    <style name="ModernButton" parent="Widget.Material3.Button">
-        <item name="android:minHeight">@dimen/min_touch_target</item>
-        <item name="android:textAppearance">@style/TextAppearance.Brahmastra.LabelLarge</item>
-        <item name="cornerRadius">24dp</item>
-    </style>
-
-    <style name="ModernButton.Filled" parent="Widget.Material3.Button">
-        <item name="android:minHeight">@dimen/min_touch_target</item>
-        <item name="cornerRadius">24dp</item>
-    </style>
-
-    <style name="ModernButton.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">@dimen/min_touch_target</item>
-        <item name="cornerRadius">24dp</item>
-    </style>
-
-    <style name="ModernButton.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="android:minHeight">@dimen/min_touch_target</item>
-    </style>
-
-    <!-- Modern M3 Card Styles -->
-    <style name="ModernCard" parent="Widget.Material3.CardView.Filled">
-        <item name="cardCornerRadius">@dimen/card_corner_radius_24</item>
-        <item name="cardElevation">0dp</item>
-        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
-        <item name="android:layout_margin">@dimen/card_margin</item>
-    </style>
-
-    <style name="ModernCard.Filled" parent="Widget.Material3.CardView.Filled">
-        <item name="cardCornerRadius">@dimen/card_corner_radius_24</item>
-        <item name="cardElevation">0dp</item>
-        <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
-        <item name="android:layout_margin">@dimen/card_margin</item>
-    </style>
-
-    <!-- Modern M3 Text Styles -->
-    <style name="ModernText" parent="TextAppearance.Brahmastra.BodyMedium">
-        <item name="android:textColor">?attr/colorOnSurface</item>
-    </style>
-
-    <style name="ModernText.DisplayLarge" parent="TextAppearance.Brahmastra.DisplayLarge" />
-
-    <style name="ModernText.HeadlineLarge" parent="TextAppearance.Brahmastra.HeadlineLarge" />
-
-    <style name="ModernText.TitleLarge" parent="TextAppearance.Brahmastra.TitleLarge" />
-
-    <style name="ModernText.TitleMedium" parent="TextAppearance.Brahmastra.TitleMedium" />
-
-    <style name="ModernText.BodyLarge" parent="TextAppearance.Brahmastra.BodyLarge" />
-
-    <style name="ModernText.BodyMedium" parent="TextAppearance.Brahmastra.BodyMedium" />
-
-    <style name="ModernText.LabelLarge" parent="TextAppearance.Brahmastra.LabelLarge" />
-
-    <style name="ModernText.LabelMedium" parent="TextAppearance.Brahmastra.LabelMedium" />
-
-    <!-- Search Bar Style -->
+<!-- Modern M3 Card Styles -->
+<!-- Modern M3 Text Styles -->
+<!-- Search Bar Style -->
 <!-- App Icon Container -->
 <!-- Dock Style -->
 <!-- Bottom Sheet Style -->

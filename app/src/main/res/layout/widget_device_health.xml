@@ -34,14 +34,14 @@
                 android:layout_height="18dp"
                 android:src="@drawable/ic_shield"
                 app:tint="?attr/colorPrimary"
-                android:contentDescription="Device health" />
+                android:contentDescription="@string/ui_device_health" />
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginStart="8dp"
-                android:text="Kiosk Health"
+                android:text="@string/ui_kiosk_health"
                 android:textSize="14sp"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="?attr/colorOnSurface"
@@ -78,7 +78,7 @@
                 android:src="@drawable/ic_arrow_back_24"
                 android:rotation="270"
                 app:tint="?attr/colorOnSurfaceVariant"
-                android:contentDescription="Expand or collapse details" />
+                android:contentDescription="@string/ui_expand_or_collapse_details" />
 
         </LinearLayout>
 
@@ -193,7 +193,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Internal Storage"
+                    android:text="@string/ui_internal_storage"
                     android:textSize="12sp"
                     android:fontFamily="sans-serif-medium"
                     android:textColor="?attr/colorOnSurfaceVariant" />

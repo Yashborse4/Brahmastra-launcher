@@ -31,7 +31,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:layout_marginBottom="14dp"
-                android:text="Home options"
+                android:text="@string/ui_home_options"
                 android:textSize="20sp"
                 android:fontFamily="sans-serif-medium"
                 android:textColor="?attr/colorOnSurface" />
@@ -63,7 +63,7 @@
                         android:layout_height="24dp"
                         android:src="@drawable/ic_palette_24"
                         app:tint="?attr/colorOnPrimaryContainer"
-                        android:contentDescription="Wallpaper and style" />
+                        android:contentDescription="@string/ui_wallpaper_and_style" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -75,7 +75,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Wallpaper &amp; style"
+                            android:text="@string/wallpaper_style_title"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-medium"
                             android:textColor="?attr/colorOnPrimaryContainer" />
@@ -83,7 +83,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Material You colors, themed icons, shapes &amp; grid"
+                            android:text="@string/ui_material_you_colors_themed_icons_sha"
                             android:textSize="12sp"
                             android:textColor="?attr/colorOnPrimaryContainer"
                             android:alpha="0.82" />
@@ -121,7 +121,7 @@
                         android:layout_height="24dp"
                         android:src="@drawable/ic_apps"
                         app:tint="?attr/colorPrimary"
-                        android:contentDescription="Apps" />
+                        android:contentDescription="@string/preview_label_apps" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -133,7 +133,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Apps"
+                            android:text="@string/preview_label_apps"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-medium"
                             android:textColor="?attr/colorOnSurface" />
@@ -141,7 +141,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Open the app drawer"
+                            android:text="@string/ui_open_the_app_drawer"
                             android:textSize="12sp"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -178,7 +178,7 @@
                         android:layout_height="24dp"
                         android:src="@drawable/ic_widgets_24"
                         app:tint="?attr/colorPrimary"
-                        android:contentDescription="Widgets" />
+                        android:contentDescription="@string/ui_widgets" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -190,7 +190,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Widgets"
+                            android:text="@string/ui_widgets"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-medium"
                             android:textColor="?attr/colorOnSurface" />
@@ -198,7 +198,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Clock, device health &amp; shift timer"
+                            android:text="@string/ui_clock_device_health_shift_timer"
                             android:textSize="12sp"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -234,7 +234,7 @@
                         android:layout_height="24dp"
                         android:src="@drawable/ic_apps"
                         app:tint="?attr/colorPrimary"
-                        android:contentDescription="Customize home tiles" />
+                        android:contentDescription="@string/ui_customize_home_tiles" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -246,7 +246,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Customize home tiles"
+                            android:text="@string/ui_customize_home_tiles"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-medium"
                             android:textColor="?attr/colorOnSurface" />
@@ -254,7 +254,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Choose whitelisted apps pinned on Home"
+                            android:text="@string/ui_choose_whitelisted_apps_pinned_on_ho"
                             android:textSize="12sp"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -294,7 +294,7 @@
                             android:layout_height="24dp"
                             android:src="@drawable/ic_tune_24"
                             app:tint="?attr/colorPrimary"
-                            android:contentDescription="Home settings" />
+                            android:contentDescription="@string/ui_home_settings" />
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -306,7 +306,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Home settings"
+                                android:text="@string/ui_home_settings"
                                 android:textSize="16sp"
                                 android:fontFamily="sans-serif-medium"
                                 android:textColor="?attr/colorOnSurface" />
@@ -314,7 +314,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Labels, grid density, blur, Admin &amp; Sign out"
+                                android:text="@string/ui_labels_grid_density_blur_admin_sign"
                                 android:textSize="12sp"
                                 android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -348,7 +348,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Show home app labels"
+                                android:text="@string/home_labels_label"
                                 android:textSize="14sp"
                                 android:fontFamily="sans-serif-medium"
                                 android:textColor="?attr/colorOnSurface" />
@@ -373,7 +373,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Grid &amp; Motion" />
+                                android:text="@string/ui_grid_motion" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnHomeAdminDashboard"
@@ -382,7 +382,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
                                 android:layout_marginStart="8dp"
-                                android:text="Admin Panel"
+                                android:text="@string/ui_admin_panel"
                                 android:visibility="gone"
                                 tools:visibility="visible" />
 
@@ -394,7 +394,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="Sign out (Admin password)"
+                            android:text="@string/ui_sign_out_admin_password"
                             android:textColor="?attr/colorError"
                             app:strokeColor="?attr/colorError" />
 

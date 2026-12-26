@@ -280,7 +280,7 @@ public class AppConfig {
             return false;
         }
         SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getBoolean(KEY_SHOW_ALL_APPS, false);
+        return prefs.getBoolean(KEY_SHOW_ALL_APPS, !BuildConfig.KIOSK_ENABLED);
     }
 
     /**

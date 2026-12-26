@@ -65,19 +65,15 @@
     <color name="accent_yellow">#F9AB00</color>
 <!-- Transparency & Scrims -->
 <!-- Effects & Glass (Light) -->
-<color name="glass_surface">#E6E9EEF6</color>
-    <color name="glass_surface_strong">#F5F8F9FA</color>
-    <color name="glass_surface_light">#E6DFE5EF</color>
+<color name="glass_surface_light">#E6DFE5EF</color>
 <color name="glass_border">#40C4C7C5</color>
-<color name="glass_inner_glow">#66FFFFFF</color>
-    <color name="glass_highlight">#40C4C7C5</color>
+<color name="glass_highlight">#40C4C7C5</color>
     <color name="glass_shadow">#26000000</color>
 <!-- App Drawer Colors (Light) -->
     <color name="app_drawer_background">#F2F1F3F4</color>
 <!-- Transparency Variations -->
 <color name="transparent_10">#1A000000</color>
-<color name="transparent_15">#26000000</color>
-    <color name="transparent_20">#33000000</color>
+<color name="transparent_20">#33000000</color>
     <color name="transparent_30">#4D000000</color>
 <!-- Legacy Ultra Transparent App Drawer Colors -->
 <!-- Glass UI Text Colors -->

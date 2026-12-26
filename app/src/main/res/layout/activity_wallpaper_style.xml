@@ -311,35 +311,35 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:checked="true"
-                        android:text="All" />
+                        android:text="@string/ui_all" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipCatWallpaper"
                         style="@style/Widget.Brahmastra.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Wallpaper" />
+                        android:text="@string/section_wallpaper" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipCatColors"
                         style="@style/Widget.Brahmastra.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Colors" />
+                        android:text="@string/ui_colors" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipCatIconsGrid"
                         style="@style/Widget.Brahmastra.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Icons &amp; Grid" />
+                        android:text="@string/ui_icons_grid" />
 
                     <com.google.android.material.chip.Chip
                         android:id="@+id/chipCatMotion"
                         style="@style/Widget.Brahmastra.Chip.Filter"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Drawer &amp; Motion" />
+                        android:text="@string/ui_drawer_motion" />
                 </com.google.android.material.chip.ChipGroup>
             </HorizontalScrollView>
 
@@ -540,21 +540,21 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="iOS Glass" />
+                            android:text="@string/ui_ios_glass" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockEditorial"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Editorial" />
+                            android:text="@string/ui_editorial" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockMono"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mono" />
+                            android:text="@string/ui_mono" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <TextView
@@ -562,7 +562,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
                         android:layout_marginBottom="6dp"
-                        android:text="Clock Font"
+                        android:text="@string/ui_clock_font"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -578,42 +578,42 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Sans" />
+                            android:text="@string/ui_sans" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockFontLight"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Light" />
+                            android:text="@string/theme_mode_light" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockFontBold"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Bold" />
+                            android:text="@string/ui_bold" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockFontCondensed"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Condensed" />
+                            android:text="@string/ui_condensed" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockFontSerif"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Serif" />
+                            android:text="@string/ui_serif" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipClockFontMono"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Mono" />
+                            android:text="@string/ui_mono" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <TextView
@@ -621,7 +621,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
                         android:layout_marginBottom="6dp"
-                        android:text="Clock Size &amp; Alignment"
+                        android:text="@string/ui_clock_size_alignment"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -639,7 +639,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="S" />
+                            android:text="@string/ui_s" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnClockSizeMedium"
@@ -647,7 +647,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="M" />
+                            android:text="@string/ui_m" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnClockSizeLarge"
@@ -655,7 +655,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="L" />
+                            android:text="@string/ui_l" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <com.google.android.material.button.MaterialButtonToggleGroup
@@ -672,7 +672,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Left" />
+                            android:text="@string/ui_left" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnClockAlignCenter"
@@ -680,7 +680,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Center" />
+                            android:text="@string/ui_center" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnClockAlignRight"
@@ -688,7 +688,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Right" />
+                            android:text="@string/ui_right" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <LinearLayout
@@ -702,7 +702,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="24-hour clock"
+                            android:text="@string/ui_label_24_hour_clock"
                             android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -722,7 +722,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Show seconds"
+                            android:text="@string/ui_show_seconds"
                             android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
@@ -736,7 +736,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
                         android:layout_marginBottom="6dp"
-                        android:text="Date Format"
+                        android:text="@string/ui_date_format"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -752,21 +752,21 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Full" />
+                            android:text="@string/ui_full" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipDateShort"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Short" />
+                            android:text="@string/ui_short" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipDateHidden"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Hidden" />
+                            android:text="@string/ui_hidden" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <TextView
@@ -774,7 +774,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:layout_marginBottom="6dp"
-                        android:text="Widget Surface"
+                        android:text="@string/ui_widget_surface"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -790,28 +790,28 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Tonal" />
+                            android:text="@string/ui_tonal" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSurfaceGlass"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Glass" />
+                            android:text="@string/ui_glass" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSurfaceOutline"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Outline" />
+                            android:text="@string/ui_outline" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipSurfaceClear"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Clear" />
+                            android:text="@string/clear_all" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <TextView
@@ -819,7 +819,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:layout_marginBottom="6dp"
-                        android:text="Widget Corner Radius"
+                        android:text="@string/ui_widget_corner_radius"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -835,21 +835,21 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="12dp" />
+                            android:text="@string/ui_label_12dp" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipRadius22"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="22dp" />
+                            android:text="@string/ui_label_22dp" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipRadius32"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="32dp" />
+                            android:text="@string/ui_label_32dp" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <TextView
@@ -857,7 +857,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="16dp"
                         android:layout_marginBottom="6dp"
-                        android:text="App Icon Size"
+                        android:text="@string/ui_app_icon_size"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -874,7 +874,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="S" />
+                            android:text="@string/ui_s" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnIconSizeDefault"
@@ -882,7 +882,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="M" />
+                            android:text="@string/ui_m" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnIconSizeLarge"
@@ -890,7 +890,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="L" />
+                            android:text="@string/ui_l" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <TextView
@@ -898,7 +898,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
                         android:layout_marginBottom="6dp"
-                        android:text="App Label Font"
+                        android:text="@string/ui_app_label_font"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -914,28 +914,28 @@
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Sans" />
+                            android:text="@string/ui_sans" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipLabelFontMedium"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Medium" />
+                            android:text="@string/contrast_medium" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipLabelFontCondensed"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Condensed" />
+                            android:text="@string/ui_condensed" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chipLabelFontSerif"
                             style="@style/Widget.Brahmastra.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Serif" />
+                            android:text="@string/ui_serif" />
                     </com.google.android.material.chip.ChipGroup>
 
                     <com.google.android.material.divider.MaterialDivider
@@ -1130,7 +1130,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="10dp"
-                        android:text="Home Screen"
+                        android:text="@string/ui_home_screen"
                         android:textAppearance="@style/TextAppearance.Brahmastra.TitleMedium"
                         android:textColor="?attr/colorOnSurface" />
 
@@ -1147,7 +1147,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="6dp"
-                            android:text="Home screen layout"
+                            android:text="@string/ui_home_screen_layout"
                             android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -1164,7 +1164,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Drawer" />
+                                android:text="@string/ui_drawer" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnHomeModeStandard"
@@ -1172,7 +1172,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="Standard" />
+                                android:text="@string/contrast_standard" />
 
                         </com.google.android.material.button.MaterialButtonToggleGroup>
 
@@ -1201,7 +1201,7 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:contentDescription="Add apps to home"
+                                android:contentDescription="@string/ui_add_apps_to_home"
                                 android:src="@drawable/ic_apps"
                                 app:tint="?attr/colorPrimary" />
 
@@ -1215,14 +1215,14 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Add / Pin Apps to Home"
+                                    android:text="@string/ui_add_pin_apps_to_home"
                                     android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge"
                                     android:textColor="?attr/colorOnSurface" />
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Choose which apps appear on Home slides"
+                                    android:text="@string/ui_choose_which_apps_appear_on_home_sli"
                                     android:textAppearance="@style/TextAppearance.Brahmastra.BodySmall"
                                     android:textColor="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>
@@ -1251,7 +1251,7 @@
                             <ImageView
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
-                                android:contentDescription="Manage widgets"
+                                android:contentDescription="@string/ui_manage_widgets"
                                 android:src="@drawable/ic_widgets_24"
                                 app:tint="?attr/colorPrimary" />
 
@@ -1265,14 +1265,14 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Manage Widgets"
+                                    android:text="@string/ui_manage_widgets_2"
                                     android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge"
                                     android:textColor="?attr/colorOnSurface" />
 
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Clock, device health &amp; shift timer"
+                                    android:text="@string/ui_clock_device_health_shift_timer"
                                     android:textAppearance="@style/TextAppearance.Brahmastra.BodySmall"
                                     android:textColor="?attr/colorOnSurfaceVariant" />
                             </LinearLayout>

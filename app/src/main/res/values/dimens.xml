@@ -13,30 +13,22 @@
     <dimen name="login_logo_size">88dp</dimen>
 <!-- App drawer specific -->
 <!-- Modern Launcher Dimensions -->
-<dimen name="corner_radius_large">24dp</dimen>
-    <dimen name="corner_radius_extra_large">28dp</dimen>
 <!-- Spacing Scale -->
 <dimen name="spacing_md">12dp</dimen>
 <!-- Elevation -->
 <!-- App Icons -->
 <!-- Pixel Home, Dock & Search Pill -->
 <dimen name="dock_pill_height">76dp</dimen>
-    <dimen name="dock_pill_corner_radius">28dp</dimen>
 <dimen name="search_pill_height">52dp</dimen>
     <dimen name="search_pill_corner_radius">28dp</dimen>
 <dimen name="app_drawer_corner_radius">28dp</dimen>
-
-<dimen name="widget_corner_radius">24dp</dimen>
 
 <dimen name="fast_scroller_width">24dp</dimen>
     <dimen name="fast_scroller_bubble_size">64dp</dimen>
 
     <!-- Grid Layout -->
 <!-- Card Dimensions -->
-<dimen name="card_margin">8dp</dimen>
-
-    <!-- Status Bar -->
-    <dimen name="status_bar_height">24dp</dimen>
+<!-- Status Bar -->
 <!-- Bottom Sheet -->
 <dimen name="bottom_sheet_corner_radius_28">28dp</dimen>
 <!-- Minimum Touch Target -->

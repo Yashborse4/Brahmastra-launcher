@@ -39,7 +39,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:scaleType="fitCenter"
-                    android:contentDescription="App icon"
+                    android:contentDescription="@string/ui_app_icon"
                     tools:src="@drawable/ic_default_app" />
 
             </FrameLayout>
@@ -109,7 +109,7 @@
                     android:layout_height="22dp"
                     android:src="@drawable/ic_push_pin_24"
                     app:tint="?attr/colorPrimary"
-                    android:contentDescription="Pin to Home" />
+                    android:contentDescription="@string/ui_pin_to_home" />
 
                 <TextView
                     android:id="@+id/actionPinHomeText"
@@ -151,7 +151,7 @@
                     android:layout_height="22dp"
                     android:src="@drawable/ic_add_24"
                     app:tint="?attr/colorPrimary"
-                    android:contentDescription="Dock shortcut" />
+                    android:contentDescription="@string/ui_dock_shortcut" />
 
                 <TextView
                     android:id="@+id/actionToggleDockText"
@@ -197,13 +197,13 @@
                         android:layout_height="22dp"
                         android:src="@drawable/ic_info_24"
                         app:tint="?attr/colorPrimary"
-                        android:contentDescription="App info" />
+                        android:contentDescription="@string/ui_app_info" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="14dp"
-                        android:text="App info"
+                        android:text="@string/ui_app_info"
                         android:textSize="15sp"
                         android:fontFamily="sans-serif-medium"
                         android:textColor="?attr/colorOnSurface" />
@@ -250,7 +250,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:text="Open System App Info (Admin)" />
+                        android:text="@string/ui_open_system_app_info_admin" />
 
                 </LinearLayout>
 

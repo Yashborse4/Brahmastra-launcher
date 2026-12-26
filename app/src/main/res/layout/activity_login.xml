@@ -125,7 +125,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:layout_marginBottom="20dp"
-                        android:text="Enter your authorized User or Admin credentials"
+                        android:text="@string/ui_enter_your_authorized_user_or_admin"
                         android:textAppearance="@style/TextAppearance.Brahmastra.BodyMedium"
                         android:textColor="?attr/colorOnSurfaceVariant" />
 
@@ -200,7 +200,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="Secured by Brahmastra Device Guard"
+                android:text="@string/ui_secured_by_brahmastra_device_guard"
                 android:textAppearance="@style/TextAppearance.Brahmastra.LabelSmall"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 app:layout_constraintBottom_toBottomOf="parent"

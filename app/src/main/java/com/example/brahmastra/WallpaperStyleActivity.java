@@ -1,10 +1,8 @@
 package com.example.brahmastra;
 
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -38,6 +36,7 @@ import com.example.brahmastra.utils.ThemeHelper;
 import com.example.brahmastra.utils.ThemedIconHelper;
 import com.example.brahmastra.utils.UiPolishUtils;
 import com.example.brahmastra.utils.WallpaperPresetRegistry;
+import com.example.brahmastra.utils.WallpaperStylePreviewBinder;
 import com.example.brahmastra.utils.WidgetStyleHelper;
 import com.example.brahmastra.views.MonetSwatchView;
 import com.google.android.material.appbar.AppBarLayout;
@@ -50,12 +49,9 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -882,139 +878,67 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
                     WallpaperPresetRegistry.createWallpaperDrawable(this, prefs.getWallpaperPresetResName()));
         }
 
-        // 3. Preview clock style, font, size, alignment, 12/24h, seconds, date & adaptive contrast
-        Date now = new Date();
-        String clockStyle = prefs.getClockStyle();
-        String datePattern = WidgetStyleHelper.resolveDatePattern(prefs.getClockDateFormat());
-        if (datePattern.isEmpty()) {
-            previewClockDate.setVisibility(View.GONE);
-        } else {
-            previewClockDate.setVisibility(View.VISIBLE);
-            previewClockDate.setText(new SimpleDateFormat(datePattern, Locale.getDefault()).format(now));
-        }
-        boolean isLightWall = WallpaperPresetRegistry.isWallpaperLight(this);
-        int textColor = isLightWall ? 0xFF1F1F1F : Color.WHITE;
-        previewClockDate.setTextColor(textColor);
-        previewClockTime.setTextColor(textColor);
-
-        String clockFontId = prefs.getClockFont();
-        if (LauncherPreferences.CLOCK_EDITORIAL_SERIF.equals(clockStyle) && WidgetStyleHelper.FONT_SANS.equals(clockFontId)) {
-            clockFontId = WidgetStyleHelper.FONT_SERIF;
-        } else if (LauncherPreferences.CLOCK_DIGITAL_MONO.equals(clockStyle) && WidgetStyleHelper.FONT_SANS.equals(clockFontId)) {
-            clockFontId = WidgetStyleHelper.FONT_MONO;
-        }
-        android.graphics.Typeface clockTf = WidgetStyleHelper.resolveTypeface(clockFontId);
-        float clockScale = WidgetStyleHelper.resolveClockSizeScale(prefs.getClockSize());
-        int clockGravity = WidgetStyleHelper.resolveGravity(prefs.getClockAlignment());
-        String timePattern = WidgetStyleHelper.resolveTimePattern(prefs.isUse24HourClock(), prefs.isShowClockSeconds());
-
-        previewAnalogDial.setBackgroundTintList(ColorStateList.valueOf(scheme.primaryContainer));
-        if (previewAnalogText != null) {
-            previewAnalogText.setTextColor(scheme.onPrimaryContainer);
-        }
-
-        if (LauncherPreferences.CLOCK_ANALOG.equals(clockStyle)) {
-            previewClockTime.setVisibility(View.GONE);
-            previewAnalogDial.setVisibility(View.VISIBLE);
-        } else {
-            previewAnalogDial.setVisibility(View.GONE);
-            previewClockTime.setVisibility(View.VISIBLE);
-            previewClockTime.setTypeface(clockTf);
-            previewClockTime.setGravity(clockGravity);
-            previewClockDate.setGravity(clockGravity);
-            boolean compactStyle = LauncherPreferences.CLOCK_COMPACT.equals(clockStyle)
-                    || LauncherPreferences.CLOCK_IOS_GLASS.equals(clockStyle)
-                    || LauncherPreferences.CLOCK_DIGITAL_MONO.equals(clockStyle);
-            previewClockTime.setTextSize((compactStyle ? 28f : 38f) * clockScale);
-            previewClockTime.setText(new SimpleDateFormat(timePattern, Locale.getDefault()).format(now));
-        }
-
-        // 4. Preview icon shape, icon size, label font, themed tint, and home labels
-        String shapeId = prefs.getIconShape();
-        boolean themed = prefs.isThemedIconsEnabled();
-        boolean showLabels = prefs.isShowHomeLabels();
-        float iconScale = WidgetStyleHelper.resolveIconSizeScale(prefs.getIconSize());
-        android.graphics.Typeface labelTf = WidgetStyleHelper.resolveTypeface(prefs.getLabelFont());
-        int[] defaultFills = {
-                getColor(R.color.accent_blue),
-                getColor(R.color.accent_green),
-                getColor(R.color.accent_yellow),
-                getColor(R.color.palette_lavender_seed)
-        };
-
-        for (int i = 0; i < 4; i++) {
-            FrameLayout slot = previewIconSlots[i];
-            ImageView icon = previewIconImages[i];
-            TextView label = previewIconLabels[i];
-
-            slot.setScaleX(iconScale);
-            slot.setScaleY(iconScale);
-            if (themed) {
-                DynamicColorApplier.tintBackground(slot, scheme.primaryContainer, animate, speedMult);
-                DynamicColorApplier.tintImage(icon, scheme.onPrimaryContainer, animate, speedMult);
-            } else {
-                DynamicColorApplier.tintBackground(slot, defaultFills[i], animate, speedMult);
-                DynamicColorApplier.tintImage(icon, Color.WHITE, animate, speedMult);
-            }
-            IconShapeHelper.applyIconShape(slot, shapeId);
-
-            label.setTypeface(labelTf);
-            label.setVisibility(showLabels ? View.VISIBLE : View.INVISIBLE);
-            label.setTextColor(textColor);
-        }
-
-        // 5. Summary chip
-        String clockLabel = LauncherPreferences.CLOCK_ANALOG.equals(clockStyle)
-                ? getString(R.string.preview_clock_analog)
-                : (LauncherPreferences.CLOCK_COMPACT.equals(clockStyle)
-                    ? getString(R.string.preview_clock_compact)
-                    : getString(R.string.preview_clock_stacked));
-        previewConfigChip.setText(
-                prefs.getGridPreset().replace("x", "×")
-                        + " • " + IconShapeHelper.getShapeDisplayName(shapeId)
-                        + " • " + clockLabel
+        // 3. Preview clock, icons, and summary chip
+        WallpaperStylePreviewBinder.bindLivePreview(
+                this,
+                prefs,
+                scheme,
+                animate,
+                speedMult,
+                previewClockDate,
+                previewClockTime,
+                previewAnalogDial,
+                previewAnalogText,
+                previewConfigChip,
+                previewIconSlots,
+                previewIconImages,
+                previewIconLabels
         );
     }
 
     private void applyActiveSchemeToUi(@NonNull MonetColorScheme scheme, boolean animate, float speedMult) {
-        int strokePx = Math.round(getResources().getDisplayMetrics().density);
-        DynamicColorApplier.tintBackground(rootView, scheme.surface, animate, speedMult);
-        DynamicColorApplier.tintBackground(appBar, scheme.surface, animate, speedMult);
-        DynamicColorApplier.applyToolbar(toolbar, scheme);
-        DynamicColorApplier.applyCard(livePreviewCard, scheme.surfaceContainerLowest, scheme.outlineVariant, strokePx);
-        DynamicColorApplier.applyCard(cardColorTheme, scheme.surfaceContainer, scheme.outlineVariant, 0);
-
-        btnApplyBestColor.setBackgroundTintList(ColorStateList.valueOf(scheme.secondaryContainer));
-        btnApplyBestColor.setTextColor(scheme.onSecondaryContainer);
-        btnApplyBestColor.setIconTint(ColorStateList.valueOf(scheme.onSecondaryContainer));
-
-        DynamicColorApplier.applyToggleGroup(toggleThemeMode, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleColorTab, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleContrastLevel, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleGridPreset, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleClockSize, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleClockAlignment, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleIconSize, scheme);
-        DynamicColorApplier.applyToggleGroup(toggleAnimationSpeed, scheme);
-
-        DynamicColorApplier.applyChipGroup(chipGroupColorStyle, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupIconShape, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupClockStyle, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupClockFont, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupClockDateFormat, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupWidgetSurface, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupWidgetRadius, scheme);
-        DynamicColorApplier.applyChipGroup(chipGroupLabelFont, scheme);
-
-        DynamicColorApplier.applySwitch(switchThemedIcons, scheme);
-        DynamicColorApplier.applySwitch(switchClock24h, scheme);
-        DynamicColorApplier.applySwitch(switchClockSeconds, scheme);
-        DynamicColorApplier.applySwitch(switchHomeLabels, scheme);
-
-        DynamicColorApplier.applySlider(sliderDrawerBlur, scheme);
-        DynamicColorApplier.applySlider(sliderDrawerOpacity, scheme);
-        DynamicColorApplier.tintText(textBlurValue, scheme.primary, animate, speedMult);
-        DynamicColorApplier.tintText(textOpacityValue, scheme.primary, animate, speedMult);
+        WallpaperStylePreviewBinder.applySchemeToControls(
+                this,
+                scheme,
+                animate,
+                speedMult,
+                rootView,
+                appBar,
+                toolbar,
+                livePreviewCard,
+                cardColorTheme,
+                btnApplyBestColor,
+                new MaterialButtonToggleGroup[]{
+                        toggleThemeMode,
+                        toggleColorTab,
+                        toggleContrastLevel,
+                        toggleGridPreset,
+                        toggleClockSize,
+                        toggleClockAlignment,
+                        toggleIconSize,
+                        toggleAnimationSpeed
+                },
+                new ChipGroup[]{
+                        chipGroupColorStyle,
+                        chipGroupIconShape,
+                        chipGroupClockStyle,
+                        chipGroupClockFont,
+                        chipGroupClockDateFormat,
+                        chipGroupWidgetSurface,
+                        chipGroupWidgetRadius,
+                        chipGroupLabelFont
+                },
+                new MaterialSwitch[]{
+                        switchThemedIcons,
+                        switchClock24h,
+                        switchClockSeconds,
+                        switchHomeLabels
+                },
+                sliderDrawerBlur,
+                sliderDrawerOpacity,
+                textBlurValue,
+                textOpacityValue
+        );
     }
 
     private void loadCustomPreviewAsync(@NonNull String customPath) {

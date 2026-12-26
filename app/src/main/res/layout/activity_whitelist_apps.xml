@@ -50,7 +50,7 @@
                     android:id="@+id/switchShowAllAppsWhitelist"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Show All Installed Apps"
+                    android:text="@string/ui_show_all_installed_apps"
                     android:textAppearance="@style/TextAppearance.Brahmastra.TitleMedium" />
 
                 <LinearLayout
@@ -67,7 +67,7 @@
                         android:background="@drawable/bg_tonal_chip"
                         android:paddingHorizontal="12dp"
                         android:paddingVertical="6dp"
-                        android:text="0 apps selected"
+                        android:text="@string/ui_label_0_apps_selected"
                         android:textAppearance="@style/TextAppearance.Brahmastra.LabelMedium"
                         android:textColor="?attr/colorOnSecondaryContainer" />
 

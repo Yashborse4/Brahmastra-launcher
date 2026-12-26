@@ -31,7 +31,6 @@ import android.util.Log;
 import android.view.DragEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowManager;
@@ -67,6 +66,8 @@ import androidx.viewpager2.widget.ViewPager2;
 import com.example.brahmastra.adapters.HomePagerAdapter;
 import com.example.brahmastra.adapters.ModernAppAdapter;
 import com.example.brahmastra.adapters.ModernDockAdapter;
+import com.example.brahmastra.controllers.LauncherDragController;
+import com.example.brahmastra.controllers.LauncherGestureController;
 import com.example.brahmastra.managers.MdmPolicySyncManager;
 import com.example.brahmastra.managers.PermissionManager;
 import com.example.brahmastra.managers.SystemControlManager;
@@ -166,36 +167,13 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private boolean pendingThemeRecreate = false;
     private SharedPreferences.OnSharedPreferenceChangeListener prefChangeListener;
 
-    // Zone-based Gesture Constants & State
-    private static final float EDGE_GESTURE_EXCLUSION_DP = 28f;
-    private static final float DRAWER_OPEN_ZONE_FRACTION = 0.28f;
-    private static final float DRAWER_OPEN_MIN_DISTANCE_DP = 56f;
-    private static final float DRAWER_OPEN_MIN_VELOCITY_DP_S = 350f;
-    private static final float DRAWER_CLOSE_HEADER_ZONE_DP = 96f;
-    private static final float DRAWER_CLOSE_MIN_DISTANCE_DP = 56f;
-    private static final float DRAWER_CLOSE_MIN_VELOCITY_DP_S = 350f;
-    private static final float VERTICAL_ANGLE_RATIO = 1.5f;
-
-    private static final int GESTURE_NONE = 0;
-    private static final int GESTURE_HOME_OPEN_DRAWER = 1;
-    private static final int GESTURE_DRAWER_CLOSE = 2;
-
-    // Threading & Gestures
+    // Threading & Controllers
     private ExecutorService backgroundExecutor;
     private Handler mainHandler;
     private final AtomicInteger filterGeneration = new AtomicInteger(0);
     private int touchSlop;
-    private float edgeExclusionPx;
-    private float openMinDistancePx;
-    private float openMinVelocityPxPerSec;
-    private float closeHeaderZonePx;
-    private float closeMinDistancePx;
-    private float closeMinVelocityPxPerSec;
-    private float swipeDownX;
-    private float swipeDownY;
-    private int activeGestureMode = GESTURE_NONE;
-    private boolean gestureTriggered = false;
-    private VelocityTracker velocityTracker;
+    private LauncherGestureController gestureController;
+    private LauncherDragController dragController;
     private boolean pendingFocusSearchOnExpand = false;
     private SpringAnimation scrimAlphaSpring;
 
@@ -210,49 +188,9 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private static boolean guidedPermissionWizardShown = false;
     private static boolean defaultLauncherPromptShownThisSession = false;
 
-    // Drag-and-Drop Constants & State
-    private static final float DRAG_EDGE_ZONE_DP = 48f;
-    private static final long DRAG_EDGE_DWELL_MS = 420L;
     private static final int MAX_HOME_PAGES = HomePagesLayoutHelper.DEFAULT_MAX_PAGES;
-
     private View dragEdgeLeft;
     private View dragEdgeRight;
-    private float dragEdgeZonePx;
-    private Handler dragHandler;
-    private int activeEdgeDirection = 0; // -1 left, 0 none, +1 right
-    private boolean tempSlideCreatedForDrag = false;
-    private float dragStartX = 0f;
-    private float dragStartY = 0f;
-    private boolean dragMovedPastSlop = false;
-    @Nullable
-    private AppInfo lastDraggedApp = null;
-    @Nullable
-    private WeakReference<View> draggedViewRef = null;
-    private final Runnable leftEdgeDwellRunnable = () -> {
-        if (homeViewPager == null) return;
-        int current = homeViewPager.getCurrentItem();
-        if (current > 0) {
-            UiPolishUtils.performClockTickHaptic(homeViewPager);
-            homeViewPager.setCurrentItem(current - 1, true);
-        }
-    };
-    private final Runnable rightEdgeDwellRunnable = () -> {
-        if (homeViewPager == null || homePagerAdapter == null) return;
-        int current = homeViewPager.getCurrentItem();
-        int count = homePagerAdapter.getItemCount();
-        if (current < count - 1) {
-            UiPolishUtils.performClockTickHaptic(homeViewPager);
-            homeViewPager.setCurrentItem(current + 1, true);
-        } else if (current == count - 1 && !tempSlideCreatedForDrag && count < MAX_HOME_PAGES) {
-            tempSlideCreatedForDrag = true;
-            int newIndex = homePagerAdapter.appendTemporaryEmptyPage();
-            if (homePageIndicator != null) {
-                homePageIndicator.syncFromPagerAdapter(homeViewPager);
-            }
-            UiPolishUtils.performClockTickHaptic(homeViewPager);
-            homeViewPager.setCurrentItem(newIndex, true);
-        }
-    };
 
     private final ActivityResultLauncher<Intent> wallpaperStyleLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -458,14 +396,81 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             mainHandler = new Handler(Looper.getMainLooper());
             touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
             float density = getResources().getDisplayMetrics().density;
-            edgeExclusionPx = EDGE_GESTURE_EXCLUSION_DP * density;
-            openMinDistancePx = DRAWER_OPEN_MIN_DISTANCE_DP * density;
-            openMinVelocityPxPerSec = DRAWER_OPEN_MIN_VELOCITY_DP_S * density;
-            closeHeaderZonePx = DRAWER_CLOSE_HEADER_ZONE_DP * density;
-            closeMinDistancePx = DRAWER_CLOSE_MIN_DISTANCE_DP * density;
-            closeMinVelocityPxPerSec = DRAWER_CLOSE_MIN_VELOCITY_DP_S * density;
-            dragEdgeZonePx = DRAG_EDGE_ZONE_DP * density;
-            dragHandler = new Handler(Looper.getMainLooper());
+            gestureController = new LauncherGestureController(
+                    touchSlop,
+                    density,
+                    new LauncherGestureController.Callbacks() {
+                        @Override
+                        public void onOpenDrawerRequested() {
+                            openAppDrawer();
+                        }
+
+                        @Override
+                        public void onCloseDrawerRequested() {
+                            closeAppDrawer();
+                        }
+                    }
+            );
+            dragController = new LauncherDragController(
+                    touchSlop,
+                    density,
+                    MAX_HOME_PAGES,
+                    new LauncherDragController.Callbacks() {
+                        @Override
+                        public boolean isActivityActive() {
+                            return !isFinishing() && !isDestroyed();
+                        }
+
+                        @Override
+                        public void onCloseDrawerForDrag() {
+                            closeAppDrawer();
+                        }
+
+                        @Override
+                        public boolean onAppDropped(@NonNull String packageName, int targetPage) {
+                            if (!AppConfig.isAppAllowed(ModernLauncherActivity.this, packageName)) {
+                                return false;
+                            }
+                            List<List<String>> currentPages = launcherPrefs.getHomePagesLayout();
+                            int[] capacities = buildPageCapacities(Math.max(currentPages.size(), targetPage + 1));
+                            HomePagesLayoutHelper.CascadeResult result = HomePagesLayoutHelper.insertAndCascadeOverflow(
+                                    currentPages,
+                                    packageName,
+                                    targetPage,
+                                    MAX_HOME_PAGES,
+                                    capacities,
+                                    getPagesWithWidgets()
+                            );
+                            if (result.overflowDropped) {
+                                Toast.makeText(ModernLauncherActivity.this,
+                                        "Home pages are full (max " + MAX_HOME_PAGES + " pages)",
+                                        Toast.LENGTH_SHORT).show();
+                                return false;
+                            }
+                            if (result.overflowedToNextSlide && result.firstOverflowTargetPage >= 0) {
+                                Toast.makeText(ModernLauncherActivity.this,
+                                        "Moved overflow app to page " + (result.firstOverflowTargetPage + 1),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                            launcherPrefs.setHomePagesLayout(result.pages);
+                            applyPagesToAdapter(result.pages);
+                            return true;
+                        }
+
+                        @Override
+                        public void onDragEndedPrune() {
+                            List<List<String>> pruned = HomePagesLayoutHelper.pruneEmptyPages(
+                                    launcherPrefs.getHomePagesLayout(), getPagesWithWidgets());
+                            launcherPrefs.setHomePagesLayout(pruned);
+                            applyPagesToAdapter(pruned);
+                        }
+
+                        @Override
+                        public void onStationaryLongPressFallback(@NonNull AppInfo appInfo) {
+                            showAppContextSheet(appInfo);
+                        }
+                    }
+            );
 
             getResources().getLayout(R.layout.activity_modern_launcher);
             getString(R.string.logout_title);
@@ -997,129 +1002,13 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (bottomSheetBehavior == null || coordinatorLayout == null) {
-            return super.dispatchTouchEvent(ev);
+        if (gestureController != null
+                && gestureController.handleTouchEvent(
+                        ev, bottomSheetBehavior, coordinatorLayout, appDrawerContainer, appsRecyclerView)) {
+            ev.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(ev);
+            return true;
         }
-
-        int state = bottomSheetBehavior.getState();
-        int action = ev.getActionMasked();
-
-        if (action == MotionEvent.ACTION_DOWN) {
-            swipeDownX = ev.getX();
-            swipeDownY = ev.getY();
-            gestureTriggered = false;
-            activeGestureMode = GESTURE_NONE;
-
-            if (velocityTracker == null) {
-                velocityTracker = VelocityTracker.obtain();
-            } else {
-                velocityTracker.clear();
-            }
-            velocityTracker.addMovement(ev);
-
-            float rootW = coordinatorLayout.getWidth();
-            float rootH = coordinatorLayout.getHeight();
-            boolean inCenterX = swipeDownX >= edgeExclusionPx && swipeDownX <= (rootW - edgeExclusionPx);
-
-            if (inCenterX && rootH > 0f) {
-                if (state == BottomSheetBehavior.STATE_HIDDEN) {
-                    if (swipeDownY >= rootH * (1f - DRAWER_OPEN_ZONE_FRACTION)) {
-                        activeGestureMode = GESTURE_HOME_OPEN_DRAWER;
-                    }
-                } else if (state == BottomSheetBehavior.STATE_EXPANDED && appDrawerContainer != null) {
-                    float drawerTop = appDrawerContainer.getTop();
-                    boolean inHeaderZone = swipeDownY >= drawerTop
-                            && swipeDownY <= drawerTop + closeHeaderZonePx;
-                    boolean appsAtTop = appsRecyclerView == null || !appsRecyclerView.canScrollVertically(-1);
-                    if (inHeaderZone || appsAtTop) {
-                        activeGestureMode = GESTURE_DRAWER_CLOSE;
-                    }
-                }
-            }
-            return super.dispatchTouchEvent(ev);
-        }
-
-        if (velocityTracker != null) {
-            velocityTracker.addMovement(ev);
-        }
-
-        if (action == MotionEvent.ACTION_MOVE && activeGestureMode != GESTURE_NONE && !gestureTriggered) {
-            float dx = ev.getX() - swipeDownX;
-            float dy = ev.getY() - swipeDownY;
-            float absDx = Math.abs(dx);
-            float absDy = Math.abs(dy);
-
-            if (activeGestureMode == GESTURE_HOME_OPEN_DRAWER) {
-                if (absDx > touchSlop && absDx > absDy) {
-                    activeGestureMode = GESTURE_NONE;
-                } else if (dy < 0f && absDy > absDx * VERTICAL_ANGLE_RATIO && absDy >= openMinDistancePx) {
-                    gestureTriggered = true;
-                    UiPolishUtils.performGestureStartHaptic(coordinatorLayout);
-                    openAppDrawer();
-                    ev.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(ev);
-                    return true;
-                }
-            } else if (activeGestureMode == GESTURE_DRAWER_CLOSE) {
-                if (absDx > touchSlop && absDx > absDy) {
-                    activeGestureMode = GESTURE_NONE;
-                } else if (dy > 0f && absDy > absDx * VERTICAL_ANGLE_RATIO && absDy >= closeMinDistancePx) {
-                    gestureTriggered = true;
-                    UiPolishUtils.performGestureEndHaptic(appDrawerContainer);
-                    closeAppDrawer();
-                    ev.setAction(MotionEvent.ACTION_CANCEL);
-                    super.dispatchTouchEvent(ev);
-                    return true;
-                }
-            }
-            return super.dispatchTouchEvent(ev);
-        }
-
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            boolean consume = gestureTriggered;
-            if (!gestureTriggered && action == MotionEvent.ACTION_UP && activeGestureMode != GESTURE_NONE) {
-                float dx = ev.getX() - swipeDownX;
-                float dy = ev.getY() - swipeDownY;
-                float absDx = Math.abs(dx);
-                float absDy = Math.abs(dy);
-                float vy = 0f;
-                if (velocityTracker != null) {
-                    velocityTracker.computeCurrentVelocity(1000);
-                    vy = velocityTracker.getYVelocity();
-                }
-
-                if (activeGestureMode == GESTURE_HOME_OPEN_DRAWER
-                        && dy < 0f
-                        && absDy > absDx * VERTICAL_ANGLE_RATIO
-                        && absDy >= touchSlop * 2f
-                        && vy <= -openMinVelocityPxPerSec) {
-                    UiPolishUtils.performGestureStartHaptic(coordinatorLayout);
-                    openAppDrawer();
-                    consume = true;
-                } else if (activeGestureMode == GESTURE_DRAWER_CLOSE
-                        && dy > 0f
-                        && absDy > absDx * VERTICAL_ANGLE_RATIO
-                        && absDy >= touchSlop * 2f
-                        && vy >= closeMinVelocityPxPerSec) {
-                    UiPolishUtils.performGestureEndHaptic(appDrawerContainer);
-                    closeAppDrawer();
-                    consume = true;
-                }
-            }
-
-            activeGestureMode = GESTURE_NONE;
-            gestureTriggered = false;
-            if (velocityTracker != null) {
-                velocityTracker.recycle();
-                velocityTracker = null;
-            }
-            if (consume) {
-                ev.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(ev);
-                return true;
-            }
-        }
-
         return super.dispatchTouchEvent(ev);
     }
 
@@ -1882,186 +1771,15 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     // --- Cross-slide Drag & Drop ---
 
     private void startAppDrag(@NonNull AppInfo appInfo, @NonNull View iconView, boolean fromDrawer, int sourcePage) {
-        if (isFinishing() || isDestroyed()) {
-            return;
-        }
-        lastDraggedApp = appInfo;
-        dragMovedPastSlop = false;
-        tempSlideCreatedForDrag = false;
-        activeEdgeDirection = 0;
-
-        ModernAppAdapter.DragPayload payload =
-                new ModernAppAdapter.DragPayload(appInfo.getPackageName(), fromDrawer, sourcePage);
-        ClipData clip = ClipData.newPlainText("app_pkg", appInfo.getPackageName());
-        View.DragShadowBuilder shadow = new ModernAppAdapter.ScaledIconShadowBuilder(iconView);
-
-        if (fromDrawer) {
-            closeAppDrawer();
-        } else {
-            iconView.setAlpha(0.35f);
-            draggedViewRef = new WeakReference<>(iconView);
-        }
-
-        try {
-            iconView.startDragAndDrop(clip, shadow, payload, View.DRAG_FLAG_OPAQUE);
-        } catch (Exception e) {
-            Log.w(TAG, "startDragAndDrop failed", e);
-            restoreDraggedViewAlpha();
-            showAppContextSheet(appInfo);
+        if (dragController != null) {
+            dragController.startAppDrag(appInfo, iconView, fromDrawer, sourcePage);
         }
     }
 
     private void setupHomeDropTarget() {
-        if (coordinatorLayout == null) {
-            return;
-        }
-        coordinatorLayout.setOnDragListener((v, event) -> {
-            Object local = event.getLocalState();
-            if (!(local instanceof ModernAppAdapter.DragPayload)) {
-                return false;
-            }
-            ModernAppAdapter.DragPayload payload = (ModernAppAdapter.DragPayload) local;
-            switch (event.getAction()) {
-                case DragEvent.ACTION_DRAG_STARTED:
-                    dragStartX = -1f;
-                    dragStartY = -1f;
-                    dragMovedPastSlop = false;
-                    return true;
-
-                case DragEvent.ACTION_DRAG_LOCATION: {
-                    float x = event.getX();
-                    float y = event.getY();
-                    if (dragStartX < 0f || dragStartY < 0f) {
-                        dragStartX = x;
-                        dragStartY = y;
-                    } else if (!dragMovedPastSlop
-                            && Math.hypot(x - dragStartX, y - dragStartY) > touchSlop) {
-                        dragMovedPastSlop = true;
-                    }
-                    handleDragEdgeDwell(x, v.getWidth());
-                    return true;
-                }
-
-                case DragEvent.ACTION_DRAG_EXITED:
-                    cancelEdgeDwell();
-                    return true;
-
-                case DragEvent.ACTION_DROP: {
-                    cancelEdgeDwell();
-                    if (!AppConfig.isAppAllowed(this, payload.packageName)) {
-                        return false;
-                    }
-                    int targetPage = homeViewPager != null ? homeViewPager.getCurrentItem() : 0;
-                    List<List<String>> currentPages = launcherPrefs.getHomePagesLayout();
-                    int[] capacities = buildPageCapacities(Math.max(currentPages.size(), targetPage + 1));
-                    HomePagesLayoutHelper.CascadeResult result = HomePagesLayoutHelper.insertAndCascadeOverflow(
-                            currentPages,
-                            payload.packageName,
-                            targetPage,
-                            MAX_HOME_PAGES,
-                            capacities,
-                            getPagesWithWidgets()
-                    );
-                    if (result.overflowDropped) {
-                        Toast.makeText(this,
-                                "Home pages are full (max " + MAX_HOME_PAGES + " pages)",
-                                Toast.LENGTH_SHORT).show();
-                        return false;
-                    }
-                    if (result.overflowedToNextSlide && result.firstOverflowTargetPage >= 0) {
-                        Toast.makeText(this,
-                                "Moved overflow app to page " + (result.firstOverflowTargetPage + 1),
-                                Toast.LENGTH_SHORT).show();
-                    }
-                    launcherPrefs.setHomePagesLayout(result.pages);
-                    applyPagesToAdapter(result.pages);
-                    return true;
-                }
-
-                case DragEvent.ACTION_DRAG_ENDED: {
-                    cancelEdgeDwell();
-                    tempSlideCreatedForDrag = false;
-                    restoreDraggedViewAlpha();
-                    List<List<String>> pruned = HomePagesLayoutHelper.pruneEmptyPages(
-                            launcherPrefs.getHomePagesLayout(), getPagesWithWidgets());
-                    launcherPrefs.setHomePagesLayout(pruned);
-                    applyPagesToAdapter(pruned);
-
-                    if (!event.getResult() && !dragMovedPastSlop && lastDraggedApp != null) {
-                        AppInfo target = lastDraggedApp;
-                        lastDraggedApp = null;
-                        showAppContextSheet(target);
-                    } else {
-                        lastDraggedApp = null;
-                    }
-                    return true;
-                }
-
-                default:
-                    return false;
-            }
-        });
-    }
-
-    private void handleDragEdgeDwell(float x, int width) {
-        if (homeViewPager == null || homePagerAdapter == null || dragHandler == null || width <= 0) {
-            return;
-        }
-        int current = homeViewPager.getCurrentItem();
-        int count = homePagerAdapter.getItemCount();
-
-        if (x < dragEdgeZonePx && current > 0) {
-            if (activeEdgeDirection != -1) {
-                cancelEdgeDwell();
-                activeEdgeDirection = -1;
-                showDragEdgeIndicator(dragEdgeLeft, true);
-                dragHandler.postDelayed(leftEdgeDwellRunnable, DRAG_EDGE_DWELL_MS);
-            }
-        } else if (x > width - dragEdgeZonePx
-                && (current < count - 1 || (!tempSlideCreatedForDrag && count < MAX_HOME_PAGES))) {
-            if (activeEdgeDirection != 1) {
-                cancelEdgeDwell();
-                activeEdgeDirection = 1;
-                showDragEdgeIndicator(dragEdgeRight, true);
-                dragHandler.postDelayed(rightEdgeDwellRunnable, DRAG_EDGE_DWELL_MS);
-            }
-        } else {
-            cancelEdgeDwell();
-        }
-    }
-
-    private void cancelEdgeDwell() {
-        activeEdgeDirection = 0;
-        if (dragHandler != null) {
-            dragHandler.removeCallbacks(leftEdgeDwellRunnable);
-            dragHandler.removeCallbacks(rightEdgeDwellRunnable);
-        }
-        showDragEdgeIndicator(dragEdgeLeft, false);
-        showDragEdgeIndicator(dragEdgeRight, false);
-    }
-
-    private void showDragEdgeIndicator(@Nullable View indicator, boolean show) {
-        if (indicator == null) {
-            return;
-        }
-        indicator.animate().cancel();
-        if (show) {
-            indicator.setVisibility(View.VISIBLE);
-            indicator.animate().alpha(0.85f).setDuration(140L).start();
-        } else {
-            indicator.animate().alpha(0f).setDuration(120L)
-                    .withEndAction(() -> indicator.setVisibility(View.GONE))
-                    .start();
-        }
-    }
-
-    private void restoreDraggedViewAlpha() {
-        if (draggedViewRef != null) {
-            View v = draggedViewRef.get();
-            if (v != null) {
-                v.setAlpha(1f);
-            }
-            draggedViewRef = null;
+        if (dragController != null) {
+            dragController.attachViews(
+                    coordinatorLayout, dragEdgeLeft, dragEdgeRight, homeViewPager, homePagerAdapter, homePageIndicator);
         }
     }
 
@@ -2883,8 +2601,10 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
     @Override
     protected void onPause() {
-        cancelEdgeDwell();
-        restoreDraggedViewAlpha();
+        if (dragController != null) {
+            dragController.cancelEdgeDwell();
+            dragController.restoreDraggedViewAlpha();
+        }
         super.onPause();
     }
 
@@ -2943,12 +2663,9 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                 && appDrawerContainer.getLayerType() != View.LAYER_TYPE_NONE) {
             appDrawerContainer.setLayerType(View.LAYER_TYPE_NONE, null);
         }
-        cancelEdgeDwell();
-        if (dragHandler != null) {
-            dragHandler.removeCallbacksAndMessages(null);
-            dragHandler = null;
+        if (dragController != null) {
+            dragController.cleanup();
         }
-        restoreDraggedViewAlpha();
         if (launcherPrefs != null && prefChangeListener != null) {
             launcherPrefs.unregisterListener(prefChangeListener);
             prefChangeListener = null;
@@ -2961,9 +2678,8 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             }
             appRefreshReceiverRegistered = false;
         }
-        if (velocityTracker != null) {
-            velocityTracker.recycle();
-            velocityTracker = null;
+        if (gestureController != null) {
+            gestureController.recycle();
         }
         if (backgroundExecutor != null) {
             backgroundExecutor.shutdown();

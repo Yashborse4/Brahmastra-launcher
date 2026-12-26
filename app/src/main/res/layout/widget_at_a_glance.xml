@@ -84,7 +84,7 @@
                     android:layout_height="15dp"
                     android:src="@drawable/ic_shield"
                     app:tint="?attr/colorPrimary"
-                    android:contentDescription="Kiosk protection status" />
+                    android:contentDescription="@string/ui_kiosk_protection_status" />
 
                 <TextView
                     android:id="@+id/atAGlanceMicroStatus"

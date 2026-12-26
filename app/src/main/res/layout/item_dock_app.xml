@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:scaleType="fitCenter"
-            android:contentDescription="Dock app icon"
+            android:contentDescription="@string/ui_dock_app_icon"
             tools:src="@drawable/ic_default_app" />
 
     </FrameLayout>
