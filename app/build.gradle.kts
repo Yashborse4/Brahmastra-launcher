@@ -1,7 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
-//    alias(libs.plugins.kotlin.android)
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use(::load)
+    }
+}
+
+fun releaseSigningProp(propKey: String, envKey: String): String? =
+    keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = releaseSigningProp("storeFile", "RELEASE_STORE_FILE")
+val releaseStorePassword = releaseSigningProp("storePassword", "RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = releaseSigningProp("keyAlias", "RELEASE_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningProp("keyPassword", "RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank()
+    && !releaseStorePassword.isNullOrBlank()
+    && !releaseKeyAlias.isNullOrBlank()
+    && !releaseKeyPassword.isNullOrBlank()
+    && rootProject.file(releaseStoreFilePath).exists()
 
 android {
     namespace = "com.example.brahmastra"
@@ -15,10 +37,16 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        
-        // NDK configuration for native libraries
-        ndk {
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64"))
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFilePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -30,6 +58,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
@@ -50,20 +81,13 @@ android {
             excludes += "META-INF/notice.txt"
             excludes += "META-INF/*.kotlin_module"
         }
-        // Handle native libraries gracefully - don't fail on missing
-        jniLibs {
-            useLegacyPackaging = false
-            pickFirsts += "**/libpenguin.so"
-        }
     }
     
     lint {
         baseline = file("lint-baseline.xml")
-        abortOnError = false
-        checkReleaseBuilds = false
-        // Don't abort when a new baseline is created
-        abortOnError = System.getProperty("lint.baselines.continue", "true").toBoolean()
-        // Disable specific lint checks that are causing issues
+        checkReleaseBuilds = true
+        abortOnError = System.getProperty("lint.baselines.continue", "false").toBoolean().not()
+        // Disable specific lint checks that are intentionally deferred
         disable += setOf(
             "MissingPermission",
             "ObsoleteSdkInt",
@@ -82,6 +106,9 @@ dependencies {
     implementation(libs.constraintlayout)
     implementation(libs.core.ktx)
     implementation(libs.recyclerview)
+    implementation(libs.viewpager2)
+    implementation(libs.palette)
+    implementation(libs.dynamicanimation)
     implementation(libs.lottie)
     testImplementation(libs.junit)
     androidTestImplementation(libs.ext.junit)

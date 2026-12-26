@@ -1,82 +1,19 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
 # ============================================================
-# Brahmastra Launcher ProGuard Rules
+# Brahmastra Launcher ProGuard / R8 Rules
 # ============================================================
+# Rely on AndroidX/Material consumer ProGuard rules and AGP's
+# aapt2-generated keep rules for manifest components.
+# Only keep classes loaded via reflection or serialization here.
 
-# Keep native methods - prevent stripping
--keepclasseswithmembernames class * {
-    native <methods>;
-}
+# Loaded via Class.forName() in TrampolineActivity
+-keep class com.example.brahmastra.services.KioskPersistenceService { *; }
 
-# Keep classes that load native libraries
--keep class * {
-    static { System.loadLibrary(...); }
-}
-
-# Lottie animations - keep all classes
--keep class com.airbnb.lottie.** { *; }
--dontwarn com.airbnb.lottie.**
-
-# AndroidX and Material Components
--keep class androidx.** { *; }
--keep class com.google.android.material.** { *; }
--dontwarn androidx.**
--dontwarn com.google.android.material.**
-
-# Keep Device Admin Receiver
+# Keep Device Admin Receiver metadata/entry points
 -keep class com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver { *; }
-
-# Keep all Services
--keep class com.example.brahmastra.services.** { *; }
-
-# Keep all Receivers
--keep class com.example.brahmastra.receivers.** { *; }
-
-# Keep Permission Manager
--keep class com.example.brahmastra.managers.PermissionManager { *; }
--keep class com.example.brahmastra.managers.PermissionManager$** { *; }
-
-# Keep Animation Utils
--keep class com.example.brahmastra.utils.AdvancedAnimationUtils { *; }
--keep class com.example.brahmastra.utils.AdvancedAnimationUtils$** { *; }
-
-# Keep all Activities
--keep class com.example.brahmastra.**Activity { *; }
-
-# Suppress warnings for missing native libraries
--dontwarn libpenguin
--dontnote libpenguin
-
-# Keep RecyclerView adapters
--keep class com.example.brahmastra.adapters.** { *; }
-
-# Keep model classes
--keep class com.example.brahmastra.models.** { *; }
 
 # Keep Parcelable implementations
 -keep class * implements android.os.Parcelable {
-  public static final android.os.Parcelable$Creator *;
+    public static final android.os.Parcelable$Creator *;
 }
 
 # Keep Serializable classes
@@ -96,11 +33,11 @@
     public static ** valueOf(java.lang.String);
 }
 
-# Keep annotations
+# Keep annotations and generic signatures
 -keepattributes *Annotation*
 -keepattributes Signature
 -keepattributes Exceptions
 
-# Keep line numbers for debugging
+# Keep line numbers for crash deobfuscation (archive mapping.txt per release)
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
