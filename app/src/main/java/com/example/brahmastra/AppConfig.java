@@ -1,7 +1,9 @@
 package com.example.brahmastra;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.provider.Settings;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -142,6 +144,9 @@ public class AppConfig {
     public static final String ACTION_INSTALL_APK = "com.example.brahmastra.INSTALL_APK";
     public static final String ACTION_REFRESH_APP_LIST = "com.example.brahmastra.REFRESH_APP_LIST";
     public static final String ACTION_APP_CHANGED = "com.example.brahmastra.APP_CHANGED";
+    public static final String ACTION_REQUEST_WIFI_DISABLE = "com.example.brahmastra.REQUEST_WIFI_DISABLE";
+    public static final String ACTION_REQUEST_BLUETOOTH_DISABLE = "com.example.brahmastra.REQUEST_BLUETOOTH_DISABLE";
+    public static final String ACTION_RADIO_POLICY_CHANGED = "com.example.brahmastra.RADIO_POLICY_CHANGED";
     
     /**
      * Session timeout (in milliseconds)
@@ -174,6 +179,62 @@ public class AppConfig {
     public static final String CHANNEL_ID_NETWORK_MONITOR = "network_monitor_channel";
     public static final String CHANNEL_ID_KIOSK = "kiosk_persistence_channel";
     
+    /**
+     * Essential system packages exempted from blocking/killing/suspension so keyboards,
+     * emergency/phone calls, SystemUI, permission dialogs, and package installers stay functional.
+     */
+    public static final Set<String> ESSENTIAL_SYSTEM_PACKAGES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(
+                    "android",
+                    "com.android.systemui",
+                    "com.android.phone",
+                    "com.android.server.telecom",
+                    "com.android.emergency",
+                    "com.android.permissioncontroller",
+                    "com.google.android.permissioncontroller",
+                    "com.android.packageinstaller",
+                    "com.google.android.packageinstaller",
+                    "com.android.gms"
+            ))
+    );
+
+    /**
+     * Pure JVM-testable check for static essential system package names.
+     */
+    public static boolean isEssentialSystemPackageName(String packageName) {
+        return packageName != null && ESSENTIAL_SYSTEM_PACKAGES.contains(packageName);
+    }
+
+    /**
+     * Context-aware check for essential system packages, including self and the active default IME.
+     */
+    public static boolean isEssentialSystemPackage(Context context, String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) {
+            return false;
+        }
+        if (isEssentialSystemPackageName(packageName)) {
+            return true;
+        }
+        if (context == null) {
+            return false;
+        }
+        if (packageName.equals(context.getPackageName())) {
+            return true;
+        }
+        try {
+            String imeFlat = Settings.Secure.getString(
+                    context.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+            if (imeFlat != null && !imeFlat.isEmpty()) {
+                ComponentName cn = ComponentName.unflattenFromString(imeFlat);
+                if (cn != null && packageName.equals(cn.getPackageName())) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     /**
      * Returns true if the given package name corresponds to Android or OEM Settings.
      */
@@ -250,6 +311,7 @@ public class AppConfig {
 
     /**
      * Checks whether a package is allowed under the current admin whitelist configuration.
+     * Single source of truth across launcher, AccessibilityService, watchdog, and Device Owner sync.
      */
     public static boolean isAppAllowed(Context context, String packageName) {
         if (packageName == null || packageName.trim().isEmpty()) {
@@ -260,6 +322,15 @@ public class AppConfig {
         }
         if (packageName.equals(context.getPackageName())) {
             return true;
+        }
+        if (isEssentialSystemPackage(context, packageName)) {
+            return true;
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        if (isSettingsPackage(packageName)) {
+            return prefs.getBoolean(KEY_IS_ADMIN, false)
+                    || prefs.getBoolean(KEY_ALLOW_USER_SETTINGS, false)
+                    || System.currentTimeMillis() < prefs.getLong(KEY_SETTINGS_UNLOCKED_UNTIL, 0L);
         }
         if (isShowAllAppsEnabled(context)) {
             return true;

@@ -123,7 +123,14 @@ public class WhitelistAppsActivity extends BaseKioskActivity {
             switchShowAllAppsWhitelist.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 UiPolishUtils.performTapHaptic(buttonView);
                 prefs.edit().putBoolean(AppConfig.KEY_SHOW_ALL_APPS, isChecked).apply();
-                BrahmastraDeviceAdminReceiver.syncLockTaskPackages(this);
+                final boolean showAllNow = isChecked;
+                final Context appCtx = getApplicationContext();
+                executor.execute(() -> {
+                    com.example.brahmastra.managers.KioskAppEnforcer.syncDeviceOwnerSuspension(appCtx);
+                    if (!showAllNow) {
+                        com.example.brahmastra.managers.KioskAppEnforcer.killAllDisallowedBackgroundApps(appCtx);
+                    }
+                });
                 sendRefreshBroadcast();
                 updateSelectedCountLabel();
             });
@@ -182,7 +189,13 @@ public class WhitelistAppsActivity extends BaseKioskActivity {
         if (showAll) {
             textSelectedAppsCount.setText("Showing ALL (" + allApps.size() + ")");
         } else {
-            textSelectedAppsCount.setText(whitelistedPackages.size() + " apps selected");
+            int visibleSelected = 0;
+            for (AppInfo app : allApps) {
+                if (whitelistedPackages.contains(app.packageName)) {
+                    visibleSelected++;
+                }
+            }
+            textSelectedAppsCount.setText(visibleSelected == 1 ? "1 app selected" : visibleSelected + " apps selected");
         }
     }
 
@@ -264,6 +277,10 @@ public class WhitelistAppsActivity extends BaseKioskActivity {
 
                 for (android.content.pm.ResolveInfo ri : resolveInfos) {
                     if (ri.activityInfo == null) continue;
+                    if (!ri.activityInfo.enabled
+                            || (ri.activityInfo.applicationInfo != null && !ri.activityInfo.applicationInfo.enabled)) {
+                        continue;
+                    }
                     String pkg = ri.activityInfo.packageName;
                     if (pkg.equals(getPackageName()) || seenPackages.contains(pkg)) {
                         continue;
@@ -376,7 +393,14 @@ public class WhitelistAppsActivity extends BaseKioskActivity {
                     .putBoolean("whitelist_initialized", true)
                     .apply();
 
-            BrahmastraDeviceAdminReceiver.syncLockTaskPackages(this);
+            final Context appCtx = getApplicationContext();
+            final boolean showAllNow = AppConfig.isShowAllAppsEnabled(appCtx);
+            executor.execute(() -> {
+                com.example.brahmastra.managers.KioskAppEnforcer.syncDeviceOwnerSuspension(appCtx);
+                if (!showAllNow) {
+                    com.example.brahmastra.managers.KioskAppEnforcer.killAllDisallowedBackgroundApps(appCtx);
+                }
+            });
             sendRefreshBroadcast();
 
             Toast.makeText(this, R.string.whitelist_saved, Toast.LENGTH_SHORT).show();

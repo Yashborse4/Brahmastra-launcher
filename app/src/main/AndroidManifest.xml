@@ -36,6 +36,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 
 
     <!-- Storage permissions -->
@@ -50,14 +51,16 @@
     <!-- Android 13+ storage permissions -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
-    <!-- Bluetooth permissions -->
-    <!-- FIX: Changed maxSdkVersion to 31 to allow classic BT on A12+ -->
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="31" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="31" />
+    <!-- Bluetooth permissions (legacy pre-Android 12) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
 
     <!-- Bluetooth permissions for Android 12+ -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
 
     <!-- Android 13+ permissions -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -66,29 +69,13 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" 
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- Foreground service types for Android 13+ -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Foreground service type for Android 13+ -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Usage stats permission for kiosk foreground watchdog -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-
-    <!-- Admin permissions -->
-    <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" />
-    <uses-permission android:name="android.permission.MANAGE_DEVICE_ADMINS" />
-    <uses-permission android:name="android.permission.LOCK_TASK" />
-    <uses-permission android:name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
-    <uses-permission android:name="android.permission.STOP_APP_SWITCHES" />
-    
-    <!-- Silent APK installation permissions (device-owner only) -->
-    <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.DELETE_PACKAGES" />
-    
-    <!-- Accessibility service permission (Android 14 overlay protection) -->
-    <uses-permission android:name="android.permission.BIND_ACCESSIBILITY_SERVICE" />
 
     <!-- Kiosk Mode Permissions -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -280,16 +267,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- Network Change Receiver -->
+        <!-- Network Change Receiver (registered dynamically by ReceiverManager) -->
         <receiver
             android:name=".receivers.NetworkChangeReceiver"
             android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.net.conn.CONNECTIVITY_ACTION" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
 
         <!-- Package Change Receiver -->
         <receiver
@@ -339,16 +321,5 @@
             android:exported="true"
             android:permission="android.permission.INSTALL_PACKAGES" />
             <!-- FIX: Exported for device-owner provisioning, protected with INSTALL_PACKAGES -->
-            
-        <!-- Network Lock Receiver - Runtime enforcement for Wi-Fi/Bluetooth -->
-        <receiver
-            android:name=".receivers.NetworkLockReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.net.wifi.WIFI_STATE_CHANGED" />
-                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
-            </intent-filter>
-        </receiver>
     </application>
 </manifest>

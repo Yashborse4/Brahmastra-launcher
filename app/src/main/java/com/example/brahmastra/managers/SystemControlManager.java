@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
@@ -26,7 +27,7 @@ import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 public class SystemControlManager {
 
     private static final String TAG = "SystemControlManager";
-    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private static final long[] RETRY_BACKOFF_MS = {1_000L, 2_000L, 4_000L, 15_000L, 30_000L};
 
     public enum RadioApplyResult {
         APPLIED,
@@ -34,6 +35,32 @@ public class SystemControlManager {
         NEEDS_USER_ACTION,
         UNSUPPORTED,
         MISSING_PERMISSION
+    }
+
+    public enum EnforcementState {
+        ALLOWED,
+        LOCKED_OS_ENFORCED,
+        VIOLATION_RADIO_ON,
+        PERMISSION_MISSING,
+        UNSUPPORTED
+    }
+
+    public static final class EnforcementSnapshot {
+        public final EnforcementState wifiState;
+        public final EnforcementState bluetoothState;
+        public final boolean isDeviceOwner;
+
+        public EnforcementSnapshot(EnforcementState wifiState, EnforcementState bluetoothState, boolean isDeviceOwner) {
+            this.wifiState = wifiState;
+            this.bluetoothState = bluetoothState;
+            this.isDeviceOwner = isDeviceOwner;
+        }
+
+        public boolean hasViolation() {
+            return wifiState == EnforcementState.VIOLATION_RADIO_ON
+                    || bluetoothState == EnforcementState.VIOLATION_RADIO_ON
+                    || bluetoothState == EnforcementState.PERMISSION_MISSING;
+        }
     }
 
     private final Context context;
@@ -98,13 +125,68 @@ public class SystemControlManager {
         }
     }
 
+    public static boolean isDeviceOwner(Context context) {
+        if (context == null) return false;
+        try {
+            DevicePolicyManager dpm = BrahmastraDeviceAdminReceiver.getDevicePolicyManager(context.getApplicationContext());
+            return dpm != null && dpm.isDeviceOwnerApp(context.getApplicationContext().getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Distinguishes ON, OFF, PERMISSION_MISSING, and UNSUPPORTED for Bluetooth.
+     */
+    public static String getBluetoothStatus(Context context) {
+        if (context == null) return "UNSUPPORTED";
+        BluetoothAdapter adapter = getBluetoothAdapter(context);
+        if (adapter == null) return "UNSUPPORTED";
+        if (!hasBluetoothConnectPermission(context)) return "PERMISSION_MISSING";
+        try {
+            return adapter.isEnabled() ? "ON" : "OFF";
+        } catch (SecurityException e) {
+            return "PERMISSION_MISSING";
+        } catch (Exception e) {
+            return "UNSUPPORTED";
+        }
+    }
+
+    /**
+     * Pure JVM-testable evaluation of radio enforcement compliance state.
+     */
+    public static EnforcementState evaluateEnforcementState(
+            boolean allowed,
+            boolean radioOn,
+            boolean permissionMissing,
+            boolean unsupported,
+            boolean isDeviceOwner
+    ) {
+        if (unsupported) {
+            return EnforcementState.UNSUPPORTED;
+        }
+        if (allowed) {
+            return EnforcementState.ALLOWED;
+        }
+        if (permissionMissing) {
+            return isDeviceOwner ? EnforcementState.LOCKED_OS_ENFORCED : EnforcementState.PERMISSION_MISSING;
+        }
+        if (radioOn) {
+            return EnforcementState.VIOLATION_RADIO_ON;
+        }
+        return EnforcementState.LOCKED_OS_ENFORCED;
+    }
+
     public static boolean shouldScheduleRetry(boolean allowed, boolean currentlyEnabled, int attempt) {
-        return attempt >= 0 && attempt < MAX_RETRY_ATTEMPTS && currentlyEnabled != allowed;
+        return attempt >= 0 && currentlyEnabled != allowed;
     }
 
     public static long computeRetryDelayMs(int attempt) {
-        int clamped = Math.max(0, Math.min(attempt, MAX_RETRY_ATTEMPTS - 1));
-        return 1000L << clamped; // 1000ms, 2000ms, 4000ms
+        if (attempt <= 0) {
+            return RETRY_BACKOFF_MS[0];
+        }
+        int idx = Math.min(attempt, RETRY_BACKOFF_MS.length - 1);
+        return RETRY_BACKOFF_MS[idx];
     }
 
     public static RadioApplyResult applyWifiPolicy(Context context, boolean allow) {
@@ -116,7 +198,9 @@ public class SystemControlManager {
                 .putBoolean(AppConfig.KEY_ALLOW_USER_WIFI, allow)
                 .apply();
 
-        return applyWifiHardwareAndRestrictions(appCtx, allow);
+        RadioApplyResult result = applyWifiHardwareAndRestrictions(appCtx, allow);
+        broadcastRadioPolicyChanged(appCtx, getCurrentSnapshot(appCtx));
+        return result;
     }
 
     public static RadioApplyResult applyBluetoothPolicy(Context context, boolean allow) {
@@ -128,14 +212,42 @@ public class SystemControlManager {
                 .putBoolean(AppConfig.KEY_ALLOW_USER_BLUETOOTH, allow)
                 .apply();
 
-        return applyBluetoothHardwareAndRestrictions(appCtx, allow);
+        RadioApplyResult result = applyBluetoothHardwareAndRestrictions(appCtx, allow);
+        broadcastRadioPolicyChanged(appCtx, getCurrentSnapshot(appCtx));
+        return result;
+    }
+
+    public static EnforcementSnapshot getCurrentSnapshot(Context context) {
+        if (context == null) {
+            return new EnforcementSnapshot(EnforcementState.UNSUPPORTED, EnforcementState.UNSUPPORTED, false);
+        }
+        Context appCtx = context.getApplicationContext();
+        boolean doMode = isDeviceOwner(appCtx);
+
+        boolean allowWifi = isWifiAllowed(appCtx);
+        WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+        boolean wifiUnsupported = (wm == null);
+        boolean wifiOn = !wifiUnsupported && wm.isWifiEnabled();
+        EnforcementState wifiState = evaluateEnforcementState(allowWifi, wifiOn, false, wifiUnsupported, doMode);
+
+        boolean allowBt = isBluetoothAllowed(appCtx);
+        String btStatus = getBluetoothStatus(appCtx);
+        boolean btUnsupported = "UNSUPPORTED".equals(btStatus);
+        boolean btPermMissing = "PERMISSION_MISSING".equals(btStatus);
+        boolean btOn = "ON".equals(btStatus);
+        EnforcementState btState = evaluateEnforcementState(allowBt, btOn, btPermMissing, btUnsupported, doMode);
+
+        return new EnforcementSnapshot(wifiState, btState, doMode);
     }
 
     /**
      * Enforces saved Wi-Fi and Bluetooth policies without overwriting SharedPreferences.
+     * Returns an {@link EnforcementSnapshot} describing live compliance state.
      */
-    public static void enforceCurrentPolicies(Context context) {
-        if (context == null) return;
+    public static EnforcementSnapshot enforceCurrentPolicies(Context context) {
+        if (context == null) {
+            return new EnforcementSnapshot(EnforcementState.UNSUPPORTED, EnforcementState.UNSUPPORTED, false);
+        }
         Context appCtx = context.getApplicationContext();
 
         boolean allowWifi = isWifiAllowed(appCtx);
@@ -146,7 +258,10 @@ public class SystemControlManager {
             boolean activeOrTurningOn = wm.isWifiEnabled() || state == WifiManager.WIFI_STATE_ENABLING;
             boolean offOrTurningOff = !wm.isWifiEnabled() && state != WifiManager.WIFI_STATE_ENABLING;
             if ((!allowWifi && activeOrTurningOn) || (allowWifi && offOrTurningOff)) {
-                applyWifiHardwareAndRestrictions(appCtx, allowWifi);
+                RadioApplyResult wifiResult = applyWifiHardwareAndRestrictions(appCtx, allowWifi);
+                if (wifiResult != RadioApplyResult.APPLIED) {
+                    Log.w(TAG, "Wi-Fi enforcement result: " + wifiResult + " (allow=" + allowWifi + ")");
+                }
             }
         }
 
@@ -162,12 +277,32 @@ public class SystemControlManager {
                     boolean activeOrTurningOn = adapter.isEnabled() || state == BluetoothAdapter.STATE_TURNING_ON;
                     boolean offOrTurningOff = !adapter.isEnabled() && state != BluetoothAdapter.STATE_TURNING_ON;
                     if ((!allowBt && activeOrTurningOn) || (allowBt && offOrTurningOff)) {
-                        applyBluetoothHardwareAndRestrictions(appCtx, allowBt);
+                        RadioApplyResult btResult = applyBluetoothHardwareAndRestrictions(appCtx, allowBt);
+                        if (btResult != RadioApplyResult.APPLIED) {
+                            Log.w(TAG, "Bluetooth enforcement result: " + btResult + " (allow=" + allowBt + ")");
+                        }
                     }
                 } catch (SecurityException e) {
                     Log.w(TAG, "Bluetooth state check denied", e);
                 }
             }
+        }
+
+        EnforcementSnapshot snapshot = getCurrentSnapshot(appCtx);
+        broadcastRadioPolicyChanged(appCtx, snapshot);
+        return snapshot;
+    }
+
+    private static void broadcastRadioPolicyChanged(Context appCtx, EnforcementSnapshot snapshot) {
+        try {
+            Intent intent = new Intent(AppConfig.ACTION_RADIO_POLICY_CHANGED);
+            intent.setPackage(appCtx.getPackageName());
+            intent.putExtra("wifi_state", snapshot.wifiState.name());
+            intent.putExtra("bluetooth_state", snapshot.bluetoothState.name());
+            intent.putExtra("is_device_owner", snapshot.isDeviceOwner);
+            appCtx.sendBroadcast(intent);
+        } catch (Exception e) {
+            Log.w(TAG, "Failed broadcasting radio policy change", e);
         }
     }
 

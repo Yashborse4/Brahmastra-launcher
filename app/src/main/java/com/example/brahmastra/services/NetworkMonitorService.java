@@ -29,10 +29,12 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.res.ResourcesCompat;
 
+import com.example.brahmastra.AdminDashboardActivity;
 import com.example.brahmastra.AppConfig;
 import com.example.brahmastra.ModernLauncherActivity;
 import com.example.brahmastra.R;
 import com.example.brahmastra.managers.SystemControlManager;
+import com.example.brahmastra.utils.SecurityAuditLogger;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -48,12 +50,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public class NetworkMonitorService extends Service {
 
-    public static final String ACTION_REQUEST_WIFI_DISABLE = "com.example.brahmastra.REQUEST_WIFI_DISABLE";
-    public static final String ACTION_REQUEST_BLUETOOTH_DISABLE = "com.example.brahmastra.REQUEST_BLUETOOTH_DISABLE";
+    public static final String ACTION_REQUEST_WIFI_DISABLE = AppConfig.ACTION_REQUEST_WIFI_DISABLE;
+    public static final String ACTION_REQUEST_BLUETOOTH_DISABLE = AppConfig.ACTION_REQUEST_BLUETOOTH_DISABLE;
 
     private static final String TAG = "NetworkMonitorService";
     private static final String CHANNEL_ID = "NetworkMonitorChannel";
+    private static final String ALERT_CHANNEL_ID = "NetworkComplianceAlertChannel";
     private static final int NOTIFICATION_ID = 1001;
+    private static final int COMPLIANCE_ALERT_NOTIFICATION_ID = 1002;
 
     private ScheduledExecutorService executor;
     private ScheduledFuture<?> wifiRetryFuture;
@@ -237,6 +241,15 @@ public class NetworkMonitorService extends Service {
                         triggerEnforcementAsync();
                     }
                 }
+
+                @Override
+                public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities caps) {
+                    if (!SystemControlManager.isWifiAllowed(NetworkMonitorService.this)
+                            && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        Log.w(TAG, "Wi-Fi capabilities active while blocked - enforcing disable");
+                        triggerEnforcementAsync();
+                    }
+                }
             };
             connectivityManager.registerNetworkCallback(request, wifiNetworkCallback);
         } catch (Exception e) {
@@ -265,7 +278,8 @@ public class NetworkMonitorService extends Service {
             return;
         }
 
-        SystemControlManager.enforceCurrentPolicies(this);
+        SystemControlManager.EnforcementSnapshot snapshot = SystemControlManager.enforceCurrentPolicies(this);
+        updateComplianceAlert(snapshot);
 
         boolean wifiAllowed = SystemControlManager.isWifiAllowed(this);
         boolean wifiEnabled = SystemControlManager.isWifiEnabled(this);
@@ -283,6 +297,43 @@ public class NetworkMonitorService extends Service {
         } else {
             btRetryAttempt = 0;
         }
+    }
+
+    private void updateComplianceAlert(SystemControlManager.EnforcementSnapshot snapshot) {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        if (snapshot == null || !snapshot.hasViolation()) {
+            nm.cancel(COMPLIANCE_ALERT_NOTIFICATION_ID);
+            return;
+        }
+
+        StringBuilder details = new StringBuilder();
+        if (snapshot.wifiState == SystemControlManager.EnforcementState.VIOLATION_RADIO_ON) {
+            details.append("Wi-Fi is ON while blocked. ");
+        }
+        if (snapshot.bluetoothState == SystemControlManager.EnforcementState.VIOLATION_RADIO_ON) {
+            details.append("Bluetooth is ON while blocked. ");
+        } else if (snapshot.bluetoothState == SystemControlManager.EnforcementState.PERMISSION_MISSING) {
+            details.append("Bluetooth permission missing. ");
+        }
+        String message = details.toString().trim();
+        SecurityAuditLogger.log(this, "RADIO_COMPLIANCE_ALERT", message);
+
+        Intent adminIntent = new Intent(this, AdminDashboardActivity.class);
+        adminIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 202, adminIntent, PendingIntent.FLAG_IMMUTABLE);
+
+        Notification alert = new NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+                .setContentTitle("Kiosk Radio Policy Violation")
+                .setContentText(message + " Tap to open Admin Dashboard.")
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(message + " Tap to open Admin Dashboard."))
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentIntent(pi)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ERROR)
+                .setOngoing(true)
+                .build();
+        nm.notify(COMPLIANCE_ALERT_NOTIFICATION_ID, alert);
     }
 
     private synchronized void scheduleWifiRetry() {
@@ -351,6 +402,12 @@ public class NetworkMonitorService extends Service {
                 NotificationManager notificationManager = getSystemService(NotificationManager.class);
                 if (notificationManager != null) {
                     notificationManager.createNotificationChannel(channel);
+                    NotificationChannel alertChannel = new NotificationChannel(
+                            ALERT_CHANNEL_ID,
+                            "Kiosk Compliance Alerts",
+                            NotificationManager.IMPORTANCE_HIGH);
+                    alertChannel.setDescription("Alerts when Wi-Fi or Bluetooth remains active against kiosk policy");
+                    notificationManager.createNotificationChannel(alertChannel);
                 }
             }
         } catch (Exception e) {

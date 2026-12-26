@@ -5,9 +5,11 @@ import android.annotation.SuppressLint;
 import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -28,6 +30,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -56,6 +59,19 @@ public class AdminDashboardActivity extends BaseKioskActivity {
     private static final String TAG = "AdminDashboardActivity";
     private MaterialSwitch switchWifi;
     private MaterialSwitch switchBluetooth;
+    private TextView textRadioEnforcementMode;
+    private TextView textWifiStatusDetail;
+    private TextView textBluetoothStatusDetail;
+    private boolean radioPolicyReceiverRegistered = false;
+    private final BroadcastReceiver radioPolicyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            updateSwitchStates();
+        }
+    };
     private MaterialSwitch switchAllowUserSettings;
     private MaterialSwitch switchShowAllApps;
     private MaterialSwitch switchLockProtector;
@@ -101,7 +117,6 @@ public class AdminDashboardActivity extends BaseKioskActivity {
     private final ActivityResultLauncher<Intent> radioSettingsFallbackLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> updateSwitchStates());
 
-    private static final String PREF_NAME = "BrahmastraPrefs";
     private static final String KEY_IS_LOGGED_IN = "isLoggedIn";
     private static final String KEY_IS_ADMIN = "isAdmin";
     private static final boolean KEY_EXPIRE=false;
@@ -180,6 +195,11 @@ public class AdminDashboardActivity extends BaseKioskActivity {
         // Validate session AND enforce Admin role on resume
         if (!enforceAdminAccess()) {
             return;
+        }
+        if (!radioPolicyReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(AppConfig.ACTION_RADIO_POLICY_CHANGED);
+            ContextCompat.registerReceiver(this, radioPolicyReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            radioPolicyReceiverRegistered = true;
         }
         updateSwitchStates();
         updateKioskProtectionStatusBanner();
@@ -299,6 +319,9 @@ public class AdminDashboardActivity extends BaseKioskActivity {
         try {
             switchWifi = findViewById(R.id.switchWifi);
             switchBluetooth = findViewById(R.id.switchBluetooth);
+            textRadioEnforcementMode = findViewById(R.id.textRadioEnforcementMode);
+            textWifiStatusDetail = findViewById(R.id.textWifiStatusDetail);
+            textBluetoothStatusDetail = findViewById(R.id.textBluetoothStatusDetail);
             switchAllowUserSettings = findViewById(R.id.switchAllowUserSettings);
             switchShowAllApps = findViewById(R.id.switchShowAllApps);
             switchLockProtector = findViewById(R.id.switchLockProtector);
@@ -456,6 +479,7 @@ public class AdminDashboardActivity extends BaseKioskActivity {
                         + "). On non-Device-Owner Android 10+ devices, tap Open Wi-Fi Panel to toggle Wi-Fi.")
                 .setPositiveButton("Open Wi-Fi Panel", (dialog, which) -> {
                     try {
+                        grantTemporarySettingsUnlock();
                         Intent intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                                 ? new Intent(Settings.Panel.ACTION_WIFI)
                                 : new Intent(Settings.ACTION_WIFI_SETTINGS);
@@ -479,6 +503,7 @@ public class AdminDashboardActivity extends BaseKioskActivity {
                         + "). On non-Device-Owner Android 13+ devices, tap Open Bluetooth to toggle Bluetooth.")
                 .setPositiveButton("Open Bluetooth", (dialog, which) -> {
                     try {
+                        grantTemporarySettingsUnlock();
                         Intent intent = allow
                                 ? new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
                                 : new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
@@ -495,6 +520,13 @@ public class AdminDashboardActivity extends BaseKioskActivity {
                 .show();
     }
 
+    private void grantTemporarySettingsUnlock() {
+        getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE)
+                .edit()
+                .putLong(AppConfig.KEY_SETTINGS_UNLOCKED_UNTIL, System.currentTimeMillis() + 60_000L)
+                .apply();
+    }
+
     private void ensureNetworkMonitorServiceRunning() {
         try {
             Intent serviceIntent = new Intent(this, NetworkMonitorService.class);
@@ -505,6 +537,7 @@ public class AdminDashboardActivity extends BaseKioskActivity {
             }
         } catch (Exception e) {
             Log.w(TAG, "Unable to start NetworkMonitorService: " + e.getMessage());
+            Toast.makeText(this, "Warning: Network watchdog service could not start", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -520,6 +553,8 @@ public class AdminDashboardActivity extends BaseKioskActivity {
                 switchBluetooth.setChecked(SystemControlManager.isBluetoothAllowed(this));
             }
 
+            updateRadioEnforcementStatusUi();
+
             if (devicePolicyManager != null && adminComponentName != null && buttonEnableAdmin != null) {
                 boolean isAdminActive = devicePolicyManager.isAdminActive(adminComponentName);
                 buttonEnableAdmin.setText(isAdminActive ? R.string.device_admin_disable : R.string.device_admin_enable);
@@ -529,6 +564,53 @@ public class AdminDashboardActivity extends BaseKioskActivity {
             Log.e(TAG, "Error updating switch states", e);
         } finally {
             isUpdatingUi = previousUpdatingState;
+        }
+    }
+
+    private void updateRadioEnforcementStatusUi() {
+        SystemControlManager.EnforcementSnapshot snapshot = SystemControlManager.getCurrentSnapshot(this);
+        if (textRadioEnforcementMode != null) {
+            textRadioEnforcementMode.setText(snapshot.isDeviceOwner
+                    ? "Device Owner: Hard OS Lock"
+                    : "Standard Mode: Best-Effort Watchdog");
+        }
+        applyRadioDetail(textWifiStatusDetail, snapshot.wifiState);
+        applyRadioDetail(textBluetoothStatusDetail, snapshot.bluetoothState);
+    }
+
+    private void applyRadioDetail(TextView tv, SystemControlManager.EnforcementState state) {
+        if (tv == null) {
+            return;
+        }
+        switch (state) {
+            case VIOLATION_RADIO_ON:
+                tv.setText("Policy: Blocked · Hardware: ON");
+                tv.setTextColor(com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                        this, androidx.appcompat.R.attr.colorError, 0xFFB3261E));
+                tv.setVisibility(android.view.View.VISIBLE);
+                break;
+            case PERMISSION_MISSING:
+                tv.setText("Bluetooth permission missing");
+                tv.setTextColor(com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                        this, androidx.appcompat.R.attr.colorError, 0xFFB3261E));
+                tv.setVisibility(android.view.View.VISIBLE);
+                break;
+            case LOCKED_OS_ENFORCED:
+                tv.setText("Policy: Blocked · Locked");
+                tv.setTextColor(com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                        this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF5F6368));
+                tv.setVisibility(android.view.View.VISIBLE);
+                break;
+            case UNSUPPORTED:
+                tv.setText("Hardware unavailable");
+                tv.setTextColor(com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                        this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF5F6368));
+                tv.setVisibility(android.view.View.VISIBLE);
+                break;
+            case ALLOWED:
+            default:
+                tv.setVisibility(android.view.View.GONE);
+                break;
         }
     }
     
@@ -650,6 +732,13 @@ public class AdminDashboardActivity extends BaseKioskActivity {
     // Also clear login state when the app is paused
     @Override
     protected void onPause() {
+        if (radioPolicyReceiverRegistered) {
+            try {
+                unregisterReceiver(radioPolicyReceiver);
+            } catch (Exception ignored) {
+            }
+            radioPolicyReceiverRegistered = false;
+        }
         super.onPause();
         // Don't clear login state when app is paused, only when explicitly logging out
     }

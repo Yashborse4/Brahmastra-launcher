@@ -374,26 +374,22 @@ public class KioskPersistenceService extends Service {
             }
 
             if (STOCK_LAUNCHER_PACKAGES.contains(foregroundPkg)) {
-                Log.w(TAG, "Kiosk watchdog blocking escape to stock launcher: " + foregroundPkg);
+                if (com.example.brahmastra.managers.KioskAppEnforcer.shouldEnforceNow(foregroundPkg)) {
+                    Log.w(TAG, "Kiosk watchdog blocking escape to stock launcher: " + foregroundPkg);
+                    com.example.brahmastra.managers.KioskAppEnforcer.killDisallowedApp(this, foregroundPkg);
+                    relaunchKioskHome(prefs);
+                }
+                return;
+            }
+
+            if (AppConfig.isAppAllowed(this, foregroundPkg)) {
+                return;
+            }
+
+            if (com.example.brahmastra.managers.KioskAppEnforcer.enforceDisallowedForeground(this, foregroundPkg)) {
+                Log.w(TAG, "Kiosk watchdog restoring foreground from non-allowed package: " + foregroundPkg);
                 relaunchKioskHome(prefs);
-                return;
             }
-
-            boolean showAllApps = prefs.getBoolean(AppConfig.KEY_SHOW_ALL_APPS, false);
-            if (showAllApps) {
-                return;
-            }
-
-            Set<String> customWhitelist = prefs.getStringSet(AppConfig.KEY_WHITELISTED_APPS, null);
-            boolean allowed = customWhitelist != null
-                    ? customWhitelist.contains(foregroundPkg)
-                    : AppConfig.isPackageAllowed(foregroundPkg);
-            if (allowed) {
-                return;
-            }
-
-            Log.w(TAG, "Kiosk watchdog restoring foreground from non-allowed package: " + foregroundPkg);
-            relaunchKioskHome(prefs);
         } catch (Exception e) {
             Log.w(TAG, "Kiosk watchdog check failed safely", e);
         }

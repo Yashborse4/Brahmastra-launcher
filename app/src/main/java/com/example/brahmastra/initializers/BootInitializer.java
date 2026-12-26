@@ -73,6 +73,9 @@ public class BootInitializer {
             performFirstBootSetup();
         }
         
+        // Enforce Wi-Fi/BT policies immediately on unlocked boot (no 3s delay)
+        SystemControlManager.enforceCurrentPolicies(context);
+
         // Step 2: Check permissions (with delay)
         checkPermissionsDelayed();
         
@@ -274,19 +277,29 @@ public class BootInitializer {
      * Start NetworkMonitorService
      */
     private void startNetworkMonitorService() {
+        Intent serviceIntent = new Intent(context, NetworkMonitorService.class);
+        serviceIntent.putExtra("start_reason", "boot_initialization");
         try {
-            Intent serviceIntent = new Intent(context, NetworkMonitorService.class);
-            serviceIntent.putExtra("start_reason", "boot_initialization");
-            
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(serviceIntent);
             } else {
                 context.startService(serviceIntent);
             }
-            
             Log.d(TAG, "NetworkMonitorService started");
         } catch (Exception e) {
-            Log.e(TAG, "Failed to start NetworkMonitorService", e);
+            Log.e(TAG, "Failed to start NetworkMonitorService on first attempt; scheduling single retry", e);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(serviceIntent);
+                    } else {
+                        context.startService(serviceIntent);
+                    }
+                    Log.d(TAG, "NetworkMonitorService started on retry");
+                } catch (Exception retryEx) {
+                    Log.e(TAG, "Retry failed to start NetworkMonitorService", retryEx);
+                }
+            }, 2000L);
         }
     }
     

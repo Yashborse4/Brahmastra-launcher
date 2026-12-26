@@ -47,14 +47,18 @@ public class LockScreenProtectorService extends AccessibilityService {
     private static final List<String> WIFI_SETTINGS_KEYWORDS = Collections.unmodifiableList(
             Arrays.asList("wi-fi", "wifi", "internet", "network & internet"));
     private static final List<String> WIFI_SETTINGS_CLASS_HINTS = Collections.unmodifiableList(
-            Arrays.asList("wifisettings", "networkdashboard"));
+            Arrays.asList("wifisettings", "networkdashboard", "wifi", "network", "internet", "tether", "hotspot"));
     private static final List<String> BLUETOOTH_SETTINGS_KEYWORDS = Collections.unmodifiableList(
             Arrays.asList("bluetooth", "connected devices"));
     private static final List<String> BLUETOOTH_SETTINGS_CLASS_HINTS = Collections.unmodifiableList(
-            Arrays.asList("bluetoothsettings", "connecteddevicedashboard"));
+            Arrays.asList("bluetoothsettings", "connecteddevicedashboard", "bluetooth"));
     private static final List<String> WIFI_KEYWORDS = Collections.unmodifiableList(
             Arrays.asList("wi-fi", "wifi", "internet"));
     private static final List<String> BLUETOOTH_KEYWORDS = Collections.singletonList("bluetooth");
+    private static final List<String> WIFI_VIEW_ID_HINTS = Collections.unmodifiableList(
+            Arrays.asList("wifi", "internet"));
+    private static final List<String> BLUETOOTH_VIEW_ID_HINTS = Collections.unmodifiableList(
+            Arrays.asList("bluetooth", "bt_"));
     private static final List<String> STOCK_LAUNCHER_PACKAGES = Collections.unmodifiableList(
             Arrays.asList(
                     "com.google.android.apps.nexuslauncher",
@@ -180,6 +184,14 @@ public class LockScreenProtectorService extends AccessibilityService {
         }
 
         if (!SYSTEM_UI_PACKAGE.equals(pkgName)) {
+            if (!isAdmin && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    && !AppConfig.isAppAllowed(this, pkgName)) {
+                if (com.example.brahmastra.managers.KioskAppEnforcer.enforceDisallowedForeground(this, pkgName)) {
+                    Log.w(TAG, "Blocked non-whitelisted app: " + pkgName);
+                    performGlobalAction(GLOBAL_ACTION_BACK);
+                    returnToKioskForeground(isLoggedIn);
+                }
+            }
             return;
         }
         if (!cachedProtectorEnabled) {
@@ -236,8 +248,8 @@ public class LockScreenProtectorService extends AccessibilityService {
 
         // Block SystemUI Wi-Fi / Bluetooth / Internet panels for non-admins unless Admin granted permission
         if (!isAdmin) {
-            boolean blockedNetworkPanel = (!cachedAllowWifi && matchesAnyPowerMenuText(event, WIFI_KEYWORDS))
-                    || (!cachedAllowBt && matchesAnyPowerMenuText(event, BLUETOOTH_KEYWORDS));
+            boolean blockedNetworkPanel = (!cachedAllowWifi && matchesNetworkTileOrPanel(event, WIFI_KEYWORDS, WIFI_VIEW_ID_HINTS))
+                    || (!cachedAllowBt && matchesNetworkTileOrPanel(event, BLUETOOTH_KEYWORDS, BLUETOOTH_VIEW_ID_HINTS));
             if (blockedNetworkPanel) {
                 Log.w(TAG, "SystemUI Wi-Fi/Bluetooth panel blocked for non-admin");
                 dismissSystemUiOnly(false);
@@ -277,6 +289,66 @@ public class LockScreenProtectorService extends AccessibilityService {
             }
         }
         return matchesAnyPowerMenuText(event, keywords);
+    }
+
+    private boolean matchesNetworkTileOrPanel(AccessibilityEvent event, List<String> keywords, List<String> idHints) {
+        CharSequence cls = event.getClassName();
+        if (cls != null) {
+            String lowerClass = cls.toString().toLowerCase(Locale.US);
+            if (lowerClass.contains("qs_tile") || lowerClass.contains("qstile")) {
+                for (String hint : idHints) {
+                    if (lowerClass.contains(hint)) {
+                        return true;
+                    }
+                }
+            }
+            for (String hint : idHints) {
+                if (lowerClass.contains(hint)) {
+                    return true;
+                }
+            }
+        }
+        AccessibilityNodeInfo source = event.getSource();
+        if (source != null) {
+            try {
+                if (scanNodeTreeForViewIds(source, idHints, 0)) {
+                    return true;
+                }
+            } finally {
+                source.recycle();
+            }
+        }
+        return matchesAnyPowerMenuText(event, keywords);
+    }
+
+    private boolean scanNodeTreeForViewIds(AccessibilityNodeInfo node, List<String> idHints, int depth) {
+        if (node == null || depth > 8) {
+            return false;
+        }
+        String viewId = node.getViewIdResourceName();
+        if (viewId != null) {
+            String lowerId = viewId.toLowerCase(Locale.US);
+            for (String hint : idHints) {
+                if (lowerId.contains(hint) && (lowerId.contains("qs") || lowerId.contains("tile")
+                        || lowerId.contains("panel") || lowerId.contains("dialog") || lowerId.contains("toggle"))) {
+                    return node.isVisibleToUser();
+                }
+            }
+        }
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) {
+                try {
+                    if (scanNodeTreeForViewIds(child, idHints, depth + 1)) {
+                        return true;
+                    }
+                } finally {
+                    child.recycle();
+                }
+            }
+        }
+        return false;
     }
 
     private boolean isRecentsEvent(AccessibilityEvent event) {

@@ -191,11 +191,18 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
         DevicePolicyManager dpm = getDevicePolicyManager(context);
         ComponentName admin = getAdminComponent(context);
         if (dpm == null || !dpm.isDeviceOwnerApp(context.getPackageName())) {
+            Log.w(TAG, "Cannot enforce OS-level Wi-Fi restrictions (restricted=" + restricted + "): not Device Owner");
             return;
         }
         applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_CONFIG_WIFI, restricted);
+        applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_CONFIG_TETHERING, restricted);
+        applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_NETWORK_RESET, restricted);
+        applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_AIRPLANE_MODE, restricted);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_CHANGE_WIFI_STATE, restricted);
+            applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_WIFI_DIRECT, restricted);
+            applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_WIFI_TETHERING, restricted);
+            applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_ADD_WIFI_CONFIG, restricted);
         }
     }
 
@@ -206,12 +213,30 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
         DevicePolicyManager dpm = getDevicePolicyManager(context);
         ComponentName admin = getAdminComponent(context);
         if (dpm == null || !dpm.isDeviceOwnerApp(context.getPackageName())) {
+            Log.w(TAG, "Cannot enforce OS-level Bluetooth restrictions (restricted=" + restricted + "): not Device Owner");
             return;
         }
         applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_CONFIG_BLUETOOTH, restricted);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_BLUETOOTH, restricted);
+            applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_BLUETOOTH_SHARING, restricted);
         }
+    }
+
+    /**
+     * Synchronizes both Wi-Fi and Bluetooth UserManager restrictions from AppConfig.PREF_NAME.
+     */
+    public static void syncRadioRestrictions(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context appCtx = context.getApplicationContext();
+        SharedPreferences prefs = appCtx.getSharedPreferences(
+                com.example.brahmastra.AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+        boolean allowWifi = prefs.getBoolean(com.example.brahmastra.AppConfig.KEY_ALLOW_USER_WIFI, false);
+        boolean allowBt = prefs.getBoolean(com.example.brahmastra.AppConfig.KEY_ALLOW_USER_BLUETOOTH, false);
+        setWifiRestricted(appCtx, !allowWifi);
+        setBluetoothRestricted(appCtx, !allowBt);
     }
 
     private static void applyRestriction(DevicePolicyManager dpm, ComponentName admin,
@@ -396,6 +421,7 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
                     Log.w(TAG, "Could not unblock uninstall: " + e.getMessage());
                 }
                 showSettingsApp(context);
+                com.example.brahmastra.managers.KioskAppEnforcer.unsuspendAllLaunchableApps(context);
                 applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_UNINSTALL_APPS, false);
                 applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_APPS_CONTROL, false);
                 applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_SAFE_BOOT, false);
@@ -455,16 +481,10 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
                     }
                 }
             } else {
-                java.util.Set<String> customWhitelist = appPrefs.getStringSet(
-                        com.example.brahmastra.AppConfig.KEY_WHITELISTED_APPS, null);
-                if (customWhitelist != null) {
-                    lockTaskList.addAll(customWhitelist);
-                } else {
-                    java.util.Collections.addAll(lockTaskList, com.example.brahmastra.AppConfig.ALLOWED_PACKAGES);
-                }
+                lockTaskList.addAll(com.example.brahmastra.AppConfig.getEffectiveAllowedPackages(context));
             }
             if (!allowUserSettings) {
-                lockTaskList.remove(SETTINGS_PACKAGE);
+                lockTaskList.removeIf(com.example.brahmastra.AppConfig::isSettingsPackage);
             }
 
             dpm.setLockTaskPackages(admin, lockTaskList.toArray(new String[0]));
