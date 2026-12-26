@@ -10,6 +10,8 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.example.brahmastra.LoginActivity;
+import com.example.brahmastra.activities.TrampolineActivity;
+import com.example.brahmastra.utils.SessionManager;
 
 import java.lang.ref.WeakReference;
 
@@ -101,8 +103,7 @@ public class UnlockReceiver extends BroadcastReceiver {
      */
     private boolean isUserLoggedIn(Context context) {
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-            return prefs.getBoolean(KEY_IS_LOGGED_IN, false);
+            return SessionManager.getInstance(context).isLoggedIn();
         } catch (Exception e) {
             Log.e(TAG, "Error checking login state", e);
             return false;
@@ -124,11 +125,11 @@ public class UnlockReceiver extends BroadcastReceiver {
                                 Intent.FLAG_ACTIVITY_CLEAR_TASK);
             loginIntent.putExtra("from_unlock", true);
             
-            // Post to main thread with slight delay to prevent ANRs
+            // Post to main thread with slight delay to prevent ANRs, using TrampolineActivity on Android 10+/14+
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 try {
-                    context.startActivity(loginIntent);
-                    Log.d(TAG, "LoginActivity launched successfully");
+                    TrampolineActivity.launchActivitySafely(context, loginIntent);
+                    Log.d(TAG, "LoginActivity launch requested via TrampolineActivity");
                 } catch (Exception e) {
                     Log.e(TAG, "Failed to launch LoginActivity", e);
                 }
@@ -146,11 +147,8 @@ public class UnlockReceiver extends BroadcastReceiver {
      */
     private void clearLoginState(Context context) {
         try {
-            SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-            SharedPreferences.Editor editor = prefs.edit();
-            editor.putBoolean(KEY_IS_LOGGED_IN, false);
-            editor.apply();
-            Log.d(TAG, "Login state cleared");
+            SessionManager.getInstance(context).clearSession();
+            Log.d(TAG, "Login state cleared via SessionManager");
         } catch (Exception e) {
             Log.e(TAG, "Error clearing login state", e);
         }

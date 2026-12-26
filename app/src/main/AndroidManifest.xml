@@ -39,17 +39,16 @@
 
 
     <!-- Storage permissions -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Android 13+ storage permissions -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
     <!-- Bluetooth permissions -->
     <!-- FIX: Changed maxSdkVersion to 31 to allow classic BT on A12+ -->
@@ -59,7 +58,6 @@
     <!-- Bluetooth permissions for Android 12+ -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 
     <!-- Android 13+ permissions -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -73,8 +71,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!-- Settings permissions -->
-    <!-- Removed unused WRITE_SETTINGS and WRITE_SECURE_SETTINGS -->
+    <!-- Usage stats permission for kiosk foreground watchdog -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Admin permissions -->
     <uses-permission android:name="android.permission.BIND_DEVICE_ADMIN" />
@@ -99,7 +99,7 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -112,44 +112,21 @@
         tools:targetApi="31">
         <!-- FIX: Removed android:immersive="true" - must be set per-window in code -->
 
-        <!-- Main Activity (Setup & Permission Activity - enabled as fallback) -->
+        <!-- Main Activity (Setup & Permission Activity - internal only) -->
         <activity
             android:name=".MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:enabled="true"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:screenOrientation="portrait"
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|locale|layoutDirection">
-            <!-- FIX: Added more configChanges to prevent Activity recreation during permission flow -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            <!-- Setup & Permission Activity (non-HOME so ModernLauncherActivity is sole HOME) -->
         </activity>
 
         <!-- Login Activity -->
         <activity
             android:name=".LoginActivity"
-            android:immersive="true"
-            android:exported="false"
-            android:configChanges="orientation|keyboardHidden"
-            android:screenOrientation="portrait" />
-
-        <!-- Home Screen Activity -->
-        <activity
-            android:name=".HomeScreenActivity"
-            android:immersive="true"
-            android:exported="false"
-            android:configChanges="orientation|keyboardHidden"
-            android:screenOrientation="portrait"
-            android:theme="@style/Theme.Brahmastra.Fullscreen" />
-
-        <!-- App Drawer Activity -->
-        <activity
-            android:name=".AppDrawerActivity"
             android:immersive="true"
             android:exported="false"
             android:configChanges="orientation|keyboardHidden"
@@ -170,6 +147,14 @@
             android:immersive="true"
             android:configChanges="orientation|keyboardHidden"
             android:screenOrientation="portrait" />
+
+        <!-- Wallpaper & Style Customization Hub -->
+        <activity
+            android:name=".WallpaperStyleActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Brahmastra.WallpaperStyle"
+            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|uiMode"
+            android:screenOrientation="unspecified" />
             
         <!-- Modern Launcher Activity -->
         <activity
@@ -185,6 +170,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
@@ -204,23 +192,35 @@
             android:name=".services.NetworkMonitorService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice|dataSync" />
-            <!-- FIX: Removed android:permission="BIND_JOB_SERVICE" - wrong protection level -->
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Enforces enterprise Wi-Fi and Bluetooth kiosk policies" />
+        </service>
+            <!-- FIX: Switched to specialUse with required Android 14+/15 subtype property -->
 
         <!-- Overlay Service for Kiosk Mode -->
         <service
             android:name=".services.OverlayService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />
-            
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Kiosk status bar blocking overlay" />
+        </service>
+
         <!-- Kiosk Persistence Service -->
         <service
             android:name=".services.KioskPersistenceService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:stopWithTask="false" />
+            android:stopWithTask="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Kiosk launcher persistence and foreground watchdog" />
+        </service>
             
         <!-- Lock Screen Protector Accessibility Service -->
         <service
@@ -242,11 +242,9 @@
             android:name=".receivers.BootReceiver"
             android:enabled="true"
             android:exported="true"
-            android:directBootAware="true"
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.REBOOT" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

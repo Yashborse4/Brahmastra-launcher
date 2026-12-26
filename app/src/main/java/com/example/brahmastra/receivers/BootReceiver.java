@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.UserManager;
 import android.util.Log;
 
 import com.example.brahmastra.ModernLauncherActivity;
@@ -51,12 +52,17 @@ public class BootReceiver extends BroadcastReceiver {
         
         // Process boot completed / quickboot / reboot / package replaced intents
         if (action != null && (action.equals(Intent.ACTION_BOOT_COMPLETED)
-                || action.equals(Intent.ACTION_LOCKED_BOOT_COMPLETED)
                 || action.equals(Intent.ACTION_REBOOT)
                 || action.equals("android.intent.action.QUICKBOOT_POWERON")
                 || action.equals(Intent.ACTION_MY_PACKAGE_REPLACED))) {
             Log.d(TAG, "Boot/restart completed detected: " + action);
-            
+
+            UserManager userManager = (UserManager) context.getSystemService(Context.USER_SERVICE);
+            if (userManager != null && !userManager.isUserUnlocked()) {
+                Log.w(TAG, "User credential-encrypted storage is locked; deferring boot initialization until unlock");
+                return;
+            }
+
             // Start services and activities with proper delays
             handleBootCompleted(context);
         }

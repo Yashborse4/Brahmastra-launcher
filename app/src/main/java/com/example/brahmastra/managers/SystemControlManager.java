@@ -1,184 +1,302 @@
 package com.example.brahmastra.managers;
 
+import android.Manifest;
+import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
 
+import androidx.core.content.ContextCompat;
+
+import com.example.brahmastra.AppConfig;
 import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 
 /**
- * System Control Manager for permanent Wi-Fi and Bluetooth disabling
- * Works with device owner privileges to completely disable system radios
+ * Centralized System Control Manager for Wi-Fi and Bluetooth policy enforcement.
+ * Uses AppConfig.PREF_NAME (KEY_ALLOW_USER_WIFI / KEY_ALLOW_USER_BLUETOOTH, default false)
+ * as the single source of truth for Device Owner, Device Admin, and standard kiosk modes.
  */
 public class SystemControlManager {
-    
+
     private static final String TAG = "SystemControlManager";
-    
+    private static final int MAX_RETRY_ATTEMPTS = 3;
+
+    public enum RadioApplyResult {
+        APPLIED,
+        BLOCKED_BY_RESTRICTION,
+        NEEDS_USER_ACTION,
+        UNSUPPORTED,
+        MISSING_PERMISSION
+    }
+
     private final Context context;
     private final WifiManager wifiManager;
-    private BluetoothAdapter bluetoothAdapter;
-    
+    private final BluetoothAdapter bluetoothAdapter;
+
     public SystemControlManager(Context context) {
         this.context = context.getApplicationContext();
-        this.wifiManager = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
-        
+        this.wifiManager = (WifiManager) this.context.getSystemService(Context.WIFI_SERVICE);
+        this.bluetoothAdapter = getBluetoothAdapter(this.context);
+    }
+
+    public static boolean isWifiAllowed(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(AppConfig.KEY_ALLOW_USER_WIFI, false);
+    }
+
+    public static boolean isBluetoothAllowed(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getApplicationContext()
+                .getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(AppConfig.KEY_ALLOW_USER_BLUETOOTH, false);
+    }
+
+    public static boolean hasBluetoothConnectPermission(Context context) {
+        if (context == null) return false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true;
+        }
+        return ContextCompat.checkSelfPermission(
+                context.getApplicationContext(),
+                Manifest.permission.BLUETOOTH_CONNECT
+        ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static boolean isWifiEnabled(Context context) {
+        if (context == null) return false;
         try {
-            this.bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+            WifiManager wm = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            return wm != null && wm.isWifiEnabled();
         } catch (Exception e) {
-            Log.w(TAG, "Bluetooth adapter not available: " + e.getMessage());
-            this.bluetoothAdapter = null;
+            Log.w(TAG, "Error reading Wi-Fi state", e);
+            return false;
         }
     }
-    
+
+    public static boolean isBluetoothEnabled(Context context) {
+        if (context == null || !hasBluetoothConnectPermission(context)) {
+            return false;
+        }
+        try {
+            BluetoothAdapter adapter = getBluetoothAdapter(context);
+            return adapter != null && adapter.isEnabled();
+        } catch (SecurityException e) {
+            Log.w(TAG, "Missing permission reading Bluetooth state", e);
+            return false;
+        } catch (Exception e) {
+            Log.w(TAG, "Error reading Bluetooth state", e);
+            return false;
+        }
+    }
+
+    public static boolean shouldScheduleRetry(boolean allowed, boolean currentlyEnabled, int attempt) {
+        return attempt >= 0 && attempt < MAX_RETRY_ATTEMPTS && currentlyEnabled != allowed;
+    }
+
+    public static long computeRetryDelayMs(int attempt) {
+        int clamped = Math.max(0, Math.min(attempt, MAX_RETRY_ATTEMPTS - 1));
+        return 1000L << clamped; // 1000ms, 2000ms, 4000ms
+    }
+
+    public static RadioApplyResult applyWifiPolicy(Context context, boolean allow) {
+        if (context == null) return RadioApplyResult.UNSUPPORTED;
+        Context appCtx = context.getApplicationContext();
+
+        appCtx.getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(AppConfig.KEY_ALLOW_USER_WIFI, allow)
+                .apply();
+
+        return applyWifiHardwareAndRestrictions(appCtx, allow);
+    }
+
+    public static RadioApplyResult applyBluetoothPolicy(Context context, boolean allow) {
+        if (context == null) return RadioApplyResult.UNSUPPORTED;
+        Context appCtx = context.getApplicationContext();
+
+        appCtx.getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(AppConfig.KEY_ALLOW_USER_BLUETOOTH, allow)
+                .apply();
+
+        return applyBluetoothHardwareAndRestrictions(appCtx, allow);
+    }
+
     /**
-     * Permanently disable Wi-Fi (device owner only)
+     * Enforces saved Wi-Fi and Bluetooth policies without overwriting SharedPreferences.
      */
+    public static void enforceCurrentPolicies(Context context) {
+        if (context == null) return;
+        Context appCtx = context.getApplicationContext();
+
+        boolean allowWifi = isWifiAllowed(appCtx);
+        BrahmastraDeviceAdminReceiver.setWifiRestricted(appCtx, !allowWifi);
+        WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+        if (wm != null) {
+            int state = wm.getWifiState();
+            boolean activeOrTurningOn = wm.isWifiEnabled() || state == WifiManager.WIFI_STATE_ENABLING;
+            boolean offOrTurningOff = !wm.isWifiEnabled() && state != WifiManager.WIFI_STATE_ENABLING;
+            if ((!allowWifi && activeOrTurningOn) || (allowWifi && offOrTurningOff)) {
+                applyWifiHardwareAndRestrictions(appCtx, allowWifi);
+            }
+        }
+
+        boolean allowBt = isBluetoothAllowed(appCtx);
+        BrahmastraDeviceAdminReceiver.setBluetoothRestricted(appCtx, !allowBt);
+        BluetoothAdapter adapter = getBluetoothAdapter(appCtx);
+        if (adapter != null) {
+            if (!hasBluetoothConnectPermission(appCtx)) {
+                tryDeviceOwnerGlobalSetting(appCtx, Settings.Global.BLUETOOTH_ON, allowBt ? "1" : "0");
+            } else {
+                try {
+                    int state = adapter.getState();
+                    boolean activeOrTurningOn = adapter.isEnabled() || state == BluetoothAdapter.STATE_TURNING_ON;
+                    boolean offOrTurningOff = !adapter.isEnabled() && state != BluetoothAdapter.STATE_TURNING_ON;
+                    if ((!allowBt && activeOrTurningOn) || (allowBt && offOrTurningOff)) {
+                        applyBluetoothHardwareAndRestrictions(appCtx, allowBt);
+                    }
+                } catch (SecurityException e) {
+                    Log.w(TAG, "Bluetooth state check denied", e);
+                }
+            }
+        }
+    }
+
+    private static RadioApplyResult applyWifiHardwareAndRestrictions(Context appCtx, boolean allow) {
+        BrahmastraDeviceAdminReceiver.setWifiRestricted(appCtx, !allow);
+
+        WifiManager wm = (WifiManager) appCtx.getSystemService(Context.WIFI_SERVICE);
+        if (wm == null) {
+            Log.e(TAG, "WifiManager is null");
+            return RadioApplyResult.UNSUPPORTED;
+        }
+
+        boolean primaryOk = false;
+        try {
+            primaryOk = wm.setWifiEnabled(allow);
+        } catch (SecurityException e) {
+            Log.w(TAG, "SecurityException setting Wi-Fi=" + allow + ": " + e.getMessage());
+        } catch (Exception e) {
+            Log.w(TAG, "Error setting Wi-Fi=" + allow + ": " + e.getMessage());
+        }
+
+        int state = wm.getWifiState();
+        boolean matches = (allow && (wm.isWifiEnabled() || state == WifiManager.WIFI_STATE_ENABLING))
+                || (!allow && (!wm.isWifiEnabled() && state != WifiManager.WIFI_STATE_ENABLING));
+
+        boolean doFallbackOk = false;
+        if (!primaryOk || !matches) {
+            doFallbackOk = tryDeviceOwnerGlobalSetting(appCtx, Settings.Global.WIFI_ON, allow ? "1" : "0");
+        }
+
+        if (primaryOk || matches || doFallbackOk) {
+            Log.i(TAG, "Wi-Fi policy applied (allow=" + allow + ")");
+            return RadioApplyResult.APPLIED;
+        }
+
+        Log.w(TAG, "Wi-Fi toggle restricted on this OS/privilege level (allow=" + allow + ")");
+        return RadioApplyResult.NEEDS_USER_ACTION;
+    }
+
+    private static RadioApplyResult applyBluetoothHardwareAndRestrictions(Context appCtx, boolean allow) {
+        BrahmastraDeviceAdminReceiver.setBluetoothRestricted(appCtx, !allow);
+
+        BluetoothAdapter adapter = getBluetoothAdapter(appCtx);
+        if (adapter == null) {
+            Log.w(TAG, "Bluetooth adapter not available");
+            return RadioApplyResult.UNSUPPORTED;
+        }
+
+        if (!hasBluetoothConnectPermission(appCtx)) {
+            tryDeviceOwnerGlobalSetting(appCtx, Settings.Global.BLUETOOTH_ON, allow ? "1" : "0");
+            Log.w(TAG, "BLUETOOTH_CONNECT missing when applying Bluetooth policy");
+            return RadioApplyResult.MISSING_PERMISSION;
+        }
+
+        boolean primaryOk = false;
+        try {
+            primaryOk = allow ? adapter.enable() : adapter.disable();
+        } catch (SecurityException e) {
+            Log.w(TAG, "SecurityException setting Bluetooth=" + allow + ": " + e.getMessage());
+            tryDeviceOwnerGlobalSetting(appCtx, Settings.Global.BLUETOOTH_ON, allow ? "1" : "0");
+            return RadioApplyResult.MISSING_PERMISSION;
+        } catch (Exception e) {
+            Log.w(TAG, "Error setting Bluetooth=" + allow + ": " + e.getMessage());
+        }
+
+        boolean matches = false;
+        try {
+            int state = adapter.getState();
+            matches = (allow && (adapter.isEnabled() || state == BluetoothAdapter.STATE_TURNING_ON))
+                    || (!allow && (!adapter.isEnabled() && state != BluetoothAdapter.STATE_TURNING_ON));
+        } catch (SecurityException ignored) {
+        }
+
+        boolean doFallbackOk = false;
+        if (!primaryOk || !matches) {
+            doFallbackOk = tryDeviceOwnerGlobalSetting(appCtx, Settings.Global.BLUETOOTH_ON, allow ? "1" : "0");
+        }
+
+        if (primaryOk || matches || doFallbackOk) {
+            Log.i(TAG, "Bluetooth policy applied (allow=" + allow + ")");
+            return RadioApplyResult.APPLIED;
+        }
+
+        Log.w(TAG, "Bluetooth toggle restricted on this OS/privilege level (allow=" + allow + ")");
+        return RadioApplyResult.NEEDS_USER_ACTION;
+    }
+
+    private static boolean tryDeviceOwnerGlobalSetting(Context appCtx, String settingKey, String value) {
+        try {
+            DevicePolicyManager dpm = BrahmastraDeviceAdminReceiver.getDevicePolicyManager(appCtx);
+            ComponentName admin = BrahmastraDeviceAdminReceiver.getAdminComponent(appCtx);
+            if (dpm != null && dpm.isDeviceOwnerApp(appCtx.getPackageName())) {
+                dpm.setGlobalSetting(admin, settingKey, value);
+                Log.d(TAG, "Device Owner global setting updated: " + settingKey + "=" + value);
+                return true;
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "Device Owner global setting " + settingKey + " unavailable: " + e.getMessage());
+        }
+        return false;
+    }
+
+    private static BluetoothAdapter getBluetoothAdapter(Context context) {
+        try {
+            BluetoothManager bm = (BluetoothManager) context.getApplicationContext()
+                    .getSystemService(Context.BLUETOOTH_SERVICE);
+            return bm != null ? bm.getAdapter() : null;
+        } catch (Exception e) {
+            Log.w(TAG, "BluetoothManager unavailable: " + e.getMessage());
+            return null;
+        }
+    }
+
     public boolean disableWifiPermanently() {
-        if (!BrahmastraDeviceAdminReceiver.isAdminActive(context)) {
-            Log.w(TAG, "Device admin not active - cannot disable Wi-Fi permanently");
-            return false;
-        }
-        
-        try {
-            if (wifiManager != null) {
-                // Disable Wi-Fi
-                boolean success = wifiManager.setWifiEnabled(false);
-                
-                if (success) {
-                    Log.i(TAG, "Wi-Fi disabled successfully");
-                    
-                    // Try additional methods for permanent disable
-                    try {
-                        // Some devices support direct policy setting
-                        android.app.admin.DevicePolicyManager dpm = BrahmastraDeviceAdminReceiver.getDevicePolicyManager(context);
-                        android.content.ComponentName admin = BrahmastraDeviceAdminReceiver.getAdminComponent(context);
-                        
-                        if (dpm != null && dpm.isDeviceOwnerApp(context.getPackageName())) {
-                            // Try to set Wi-Fi policy disabled (varies by Android version)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                                try {
-                                    // Some Android versions support this
-                                    dpm.setGlobalSetting(admin, android.provider.Settings.Global.WIFI_ON, "0");
-                                    Log.d(TAG, "Wi-Fi global setting disabled");
-                                } catch (Exception e) {
-                                    Log.d(TAG, "Global Wi-Fi setting not available: " + e.getMessage());
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        Log.d(TAG, "Additional Wi-Fi disable methods failed: " + e.getMessage());
-                    }
-                    
-                    return true;
-                } else {
-                    Log.w(TAG, "Wi-Fi disable failed");
-                    return false;
-                }
-            } else {
-                Log.e(TAG, "WifiManager is null");
-                return false;
-            }
-        } catch (SecurityException e) {
-            Log.e(TAG, "Security exception disabling Wi-Fi: " + e.getMessage());
-            return false;
-        } catch (Exception e) {
-            Log.e(TAG, "Error disabling Wi-Fi: " + e.getMessage());
-            return false;
-        }
+        return applyWifiPolicy(context, false) == RadioApplyResult.APPLIED;
     }
-    
-    /**
-     * Permanently disable Bluetooth (device owner only)
-     */
+
     public boolean disableBluetoothPermanently() {
-        if (!BrahmastraDeviceAdminReceiver.isAdminActive(context)) {
-            Log.w(TAG, "Device admin not active - cannot disable Bluetooth permanently");
-            return false;
-        }
-        
-        try {
-            if (bluetoothAdapter != null) {
-                // Disable Bluetooth
-                boolean success = bluetoothAdapter.disable();
-                
-                if (success) {
-                    Log.i(TAG, "Bluetooth disabled successfully");
-                    
-                    // Try additional methods for permanent disable
-                    try {
-                        android.app.admin.DevicePolicyManager dpm = BrahmastraDeviceAdminReceiver.getDevicePolicyManager(context);
-                        android.content.ComponentName admin = BrahmastraDeviceAdminReceiver.getAdminComponent(context);
-                        
-                        if (dpm != null && dpm.isDeviceOwnerApp(context.getPackageName())) {
-                            // Try to set Bluetooth policy disabled
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                                try {
-                                    dpm.setGlobalSetting(admin, android.provider.Settings.Global.BLUETOOTH_ON, "0");
-                                    Log.d(TAG, "Bluetooth global setting disabled");
-                                } catch (Exception e) {
-                                    Log.d(TAG, "Global Bluetooth setting not available: " + e.getMessage());
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        Log.d(TAG, "Additional Bluetooth disable methods failed: " + e.getMessage());
-                    }
-                    
-                    return true;
-                } else {
-                    Log.w(TAG, "Bluetooth disable failed");
-                    return false;
-                }
-            } else {
-                Log.w(TAG, "Bluetooth adapter not available");
-                return false;
-            }
-        } catch (SecurityException e) {
-            Log.e(TAG, "Security exception disabling Bluetooth: " + e.getMessage());
-            return false;
-        } catch (Exception e) {
-            Log.e(TAG, "Error disabling Bluetooth: " + e.getMessage());
-            return false;
-        }
+        return applyBluetoothPolicy(context, false) == RadioApplyResult.APPLIED;
     }
-    
-    /**
-     * Enable Wi-Fi (for restoration)
-     */
+
     public boolean enableWifi() {
-        try {
-            if (wifiManager != null) {
-                boolean success = wifiManager.setWifiEnabled(true);
-                Log.i(TAG, "Wi-Fi enable result: " + success);
-                return success;
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error enabling Wi-Fi: " + e.getMessage());
-        }
-        return false;
+        return applyWifiPolicy(context, true) == RadioApplyResult.APPLIED;
     }
-    
-    /**
-     * Enable Bluetooth (for restoration)
-     */
+
     public boolean enableBluetooth() {
-        try {
-            if (bluetoothAdapter != null) {
-                boolean success = bluetoothAdapter.enable();
-                Log.i(TAG, "Bluetooth enable result: " + success);
-                return success;
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error enabling Bluetooth: " + e.getMessage());
-        }
-        return false;
+        return applyBluetoothPolicy(context, true) == RadioApplyResult.APPLIED;
     }
-    
-    /**
-     * Get Wi-Fi state
-     */
+
     public String getWifiState() {
         if (wifiManager != null) {
             int state = wifiManager.getWifiState();
@@ -198,12 +316,15 @@ public class SystemControlManager {
         }
         return "Not Available";
     }
-    
-    /**
-     * Get Bluetooth state
-     */
+
     public String getBluetoothState() {
-        if (bluetoothAdapter != null) {
+        if (bluetoothAdapter == null) {
+            return "Not Available";
+        }
+        if (!hasBluetoothConnectPermission(context)) {
+            return "Permission Required";
+        }
+        try {
             int state = bluetoothAdapter.getState();
             switch (state) {
                 case BluetoothAdapter.STATE_OFF:
@@ -217,51 +338,31 @@ public class SystemControlManager {
                 default:
                     return "Unknown";
             }
+        } catch (SecurityException e) {
+            return "Permission Required";
         }
-        return "Not Available";
     }
-    
-    /**
-     * Get comprehensive system radio status
-     */
+
     public String getSystemRadioStatus() {
         StringBuilder status = new StringBuilder("System Radio Status:\n");
         status.append("• Wi-Fi: ").append(getWifiState()).append("\n");
         status.append("• Bluetooth: ").append(getBluetoothState()).append("\n");
         status.append("• Device Admin: ").append(BrahmastraDeviceAdminReceiver.isAdminActive(context) ? "✅" : "❌");
-        
         return status.toString();
     }
-    
-    /**
-     * Disable all system radios permanently
-     */
+
     public boolean disableAllRadiosPermanently() {
         boolean wifiResult = disableWifiPermanently();
         boolean bluetoothResult = disableBluetoothPermanently();
-        
-        boolean success = wifiResult && bluetoothResult;
-        Log.i(TAG, "All radios disable result: " + success + " (Wi-Fi: " + wifiResult + ", Bluetooth: " + bluetoothResult + ")");
-        
-        return success;
+        return wifiResult && bluetoothResult;
     }
-    
-    /**
-     * Enable all system radios (for restoration)
-     */
+
     public boolean enableAllRadios() {
         boolean wifiResult = enableWifi();
         boolean bluetoothResult = enableBluetooth();
-        
-        boolean success = wifiResult && bluetoothResult;
-        Log.i(TAG, "All radios enable result: " + success + " (Wi-Fi: " + wifiResult + ", Bluetooth: " + bluetoothResult + ")");
-        
-        return success;
+        return wifiResult && bluetoothResult;
     }
-    
-    /**
-     * Static helper to create system control manager
-     */
+
     public static SystemControlManager getInstance(Context context) {
         return new SystemControlManager(context);
     }

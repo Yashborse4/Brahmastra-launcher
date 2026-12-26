@@ -120,8 +120,9 @@ public class SystemChangeReceiver extends BroadcastReceiver {
     private void handleLocaleChanged(Context context) {
         Log.d(TAG, "System locale changed");
         
-        // Broadcast to update UI with new locale
+        // Broadcast to update UI with new locale (package-scoped)
         Intent broadcastIntent = new Intent("com.example.brahmastra.LOCALE_CHANGED");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -146,8 +147,9 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, String.format("Battery changed - Level: %.1f%%, Charging: %s", 
               batteryPercent, isCharging));
         
-        // Broadcast battery status
+        // Broadcast battery status (package-scoped)
         Intent broadcastIntent = new Intent("com.example.brahmastra.BATTERY_CHANGED");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("level", level);
         broadcastIntent.putExtra("scale", scale);
         broadcastIntent.putExtra("percentage", batteryPercent);
@@ -169,6 +171,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.w(TAG, "Battery low warning received");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.BATTERY_LOW");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -180,6 +183,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Battery okay status received");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.BATTERY_OKAY");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -191,6 +195,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Power connected");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.POWER_CONNECTED");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -202,6 +207,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Power disconnected");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.POWER_DISCONNECTED");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -213,6 +219,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Configuration changed");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.CONFIGURATION_CHANGED");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -224,6 +231,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Screen turned off");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.SCREEN_OFF");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -235,6 +243,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
         Log.d(TAG, "Screen turned on");
         
         Intent broadcastIntent = new Intent("com.example.brahmastra.SCREEN_ON");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);
     }
@@ -244,6 +253,7 @@ public class SystemChangeReceiver extends BroadcastReceiver {
      */
     private void broadcastTimeUpdate(Context context, String changeType) {
         Intent broadcastIntent = new Intent("com.example.brahmastra.TIME_UPDATE");
+        broadcastIntent.setPackage(context.getPackageName());
         broadcastIntent.putExtra("change_type", changeType);
         broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
         context.sendBroadcast(broadcastIntent);

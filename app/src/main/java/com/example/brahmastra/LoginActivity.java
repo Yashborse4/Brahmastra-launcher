@@ -2,6 +2,7 @@ package com.example.brahmastra;
 
 import android.annotation.SuppressLint;
 import android.app.ActivityOptions;
+import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -31,12 +32,20 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.database.sqlite.SQLiteDatabase;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.example.brahmastra.services.NetworkMonitorService;
+import com.example.brahmastra.utils.PermissionUtils;
+import com.example.brahmastra.utils.SecureCredentialManager;
+import com.example.brahmastra.utils.SecurityAuditLogger;
+import com.example.brahmastra.utils.UiPolishUtils;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -62,7 +71,7 @@ import java.lang.StringBuilder;
 
 import android.annotation.SuppressLint;
 
-public class LoginActivity extends AppCompatActivity {
+public class LoginActivity extends BaseKioskActivity {
 
     private static final String TAG = "LoginActivity";
     private static final String PREF_NAME = "BrahmastraPrefs";
@@ -136,11 +145,11 @@ public class LoginActivity extends AppCompatActivity {
     private boolean isExternalDatabaseAvailable = false;
 
     // Login attempt counter for throttling
-    private int loginAttempts = 0;
-
+    private static final String KEY_LOGIN_ATTEMPTS = "login_failed_attempts";
+    private static final String KEY_LOGIN_LOCKOUT_UNTIL = "login_lockout_until";
     private static final int MAX_LOGIN_ATTEMPTS = 5;
-    private long lastLoginAttemptTime = 0;
-    private static final long LOGIN_TIMEOUT_MS = 30 * 1000; // 30 seconds
+    private static final long LOGIN_TIMEOUT_MS = 30 * 1000L; // 30 seconds
+    private boolean pendingAdminAfterLauncherPrompt = false;
 
     // Executor for background tasks
     private final ExecutorService executorService = Executors.newSingleThreadExecutor();
@@ -151,8 +160,19 @@ public class LoginActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         try {
+            UiPolishUtils.enableEdgeToEdge(this);
             setContentView(R.layout.activity_login);
-            
+
+            View loginRoot = findViewById(R.id.loginRoot);
+            View loginScroll = findViewById(R.id.loginScrollView);
+            if (loginRoot != null && loginScroll != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(loginRoot, (v, insets) -> {
+                    Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+                    loginScroll.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                    return insets;
+                });
+            }
+
             // Now hide status bar - DecorView exists
             StatusBarController.hideWhenReady(this);
 
@@ -164,10 +184,11 @@ public class LoginActivity extends AppCompatActivity {
             
             // Initialize session manager
             sessionManager = SessionManager.getInstance(this);
-            
 
-            // Check and request storage permission
-            checkAndRequestStoragePermissions();
+            defaultLauncherPromptLauncher = registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> completePostLoginNavigation(pendingAdminAfterLauncherPrompt)
+            );
 
             // Disable back and home buttons
             if (getSupportActionBar() != null) {
@@ -183,8 +204,10 @@ public class LoginActivity extends AppCompatActivity {
             // Setup login button listeners
             setupButtonListeners();
 
-            // Start network monitoring service to ensure WiFi/Bluetooth restrictions
+            // Start network monitoring service & kiosk protections
             startNetworkMonitorService();
+            ensureKioskServicesRunning();
+            enterLockTaskIfPermitted();
 
             // Check if the activity was launched with logout flag
             boolean shouldLogout = getIntent().getBooleanExtra("should_logout", false);
@@ -195,7 +218,7 @@ public class LoginActivity extends AppCompatActivity {
                 sessionManager.clearSession();
                 
                 if (sessionExpired) {
-                    showError("Your session has expired after 4 hours of inactivity. Please login again.");
+                    showError("Your session has expired after 30 minutes of inactivity. Please login again.");
                 }
             } else {
                 Log.d(TAG, "LoginActivity started normally, checking session validity");
@@ -222,44 +245,59 @@ public class LoginActivity extends AppCompatActivity {
         } catch (Exception e) {
             Log.e(TAG, "Error in onCreate", e);
             Toast.makeText(this, R.string.error_initialization, Toast.LENGTH_LONG).show();
+            authorizeKioskExit();
             finish();
         }
+    }
+
+    @Override
+    protected boolean isKioskRootActivity() {
+        return true;
     }
 
     private void checkAndRequestStoragePermissions() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                // For Android 11 and above, we need MANAGE_EXTERNAL_STORAGE permission
                 if (!Environment.isExternalStorageManager()) {
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
-                        intent.setData(Uri.parse("package:" + getPackageName()));
-                        startActivityForResult(intent, REQUEST_MANAGE_EXTERNAL_STORAGE);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error requesting all files access", e);
-                        // Fallback to standard storage permission
-                        requestStandardStoragePermission();
-                    }
+                    new MaterialAlertDialogBuilder(this)
+                            .setTitle("Storage Access Required")
+                            .setMessage("All Files Access is needed to read employee login databases. Grant it in Settings?")
+                            .setPositiveButton("Grant", (dialog, which) -> {
+                                try {
+                                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                                    intent.setData(Uri.parse("package:" + getPackageName()));
+                                    startActivityForResult(intent, REQUEST_MANAGE_EXTERNAL_STORAGE);
+                                } catch (Exception e) {
+                                    Log.e(TAG, "Error requesting all files access", e);
+                                    requestStandardStoragePermission();
+                                }
+                            })
+                            .setNegativeButton("Later", null)
+                            .show();
                 } else {
                     Log.d(TAG, "MANAGE_EXTERNAL_STORAGE permission already granted");
                 }
             } else {
-                // For Android 10 and below, use standard storage permission
                 requestStandardStoragePermission();
             }
         } catch (Exception e) {
             Log.e(TAG, "Error in checkAndRequestStoragePermissions", e);
-            // Attempt fallback
-            try {
-                requestStandardStoragePermission();
-            } catch (Exception ex) {
-                Log.e(TAG, "Fallback permission request also failed", ex);
-            }
         }
     }
 
+    private ActivityResultLauncher<Intent> defaultLauncherPromptLauncher;
+
     private void requestStandardStoragePermission() {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this,
+                            new String[]{Manifest.permission.READ_MEDIA_IMAGES},
+                            REQUEST_STORAGE_PERMISSION);
+                }
+                return;
+            }
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
                     != PackageManager.PERMISSION_GRANTED) {
                 Log.d(TAG, "Requesting READ_EXTERNAL_STORAGE permission");
@@ -364,11 +402,10 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
+    protected void onResumeKiosk() {
         try {
-            // Apply DecorView-aware full screen mode when activity resumes
-            StatusBarController.hideWhenReady(this);
+            ensureKioskServicesRunning();
+            enterLockTaskIfPermitted();
 
             // Clear error states
             if (usernameLayout != null) usernameLayout.setError(null);
@@ -378,19 +415,7 @@ public class LoginActivity extends AppCompatActivity {
             // Reset login button state
             if (buttonLogin != null) buttonLogin.setEnabled(true);
         } catch (Exception e) {
-            Log.e(TAG, "Error in onResume", e);
-        }
-    }
-
-    @Override
-    public void onWindowFocusChanged(boolean hasFocus) {
-        super.onWindowFocusChanged(hasFocus);
-        try {
-            if (hasFocus) {
-                StatusBarController.hideWhenReady(this);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error in onWindowFocusChanged", e);
+            Log.e(TAG, "Error in onResumeKiosk", e);
         }
     }
 
@@ -476,89 +501,7 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        buttonLogin.setOnClickListener(v -> {
-            try {
-                if (isLoggingIn) {
-                    Log.w(TAG, "Login already in progress, ignoring click.");
-                    return;
-                }
-
-                if (editTextUsername == null || editTextPassword == null) {
-                    Log.e(TAG, "Username or password field is null");
-                    showError(getString(R.string.login_error_generic));
-                    return;
-                }
-
-                String username = editTextUsername.getText().toString().trim();
-                String password = editTextPassword.getText().toString().trim();
-
-                if (username.isEmpty() || password.isEmpty()) {
-                    showError(getString(R.string.please_enter_credentials));
-                    if (progressBar != null) progressBar.setVisibility(View.GONE);
-                    if (buttonLogin != null) buttonLogin.setEnabled(true);
-                    return;
-                }
-
-                hideSoftKeyboard();
-                if (progressBar != null) progressBar.setVisibility(View.VISIBLE);
-                if (textViewError != null) textViewError.setVisibility(View.GONE);
-                isLoggingIn = true;
-
-                // Perform login check on a background thread
-                executorService.execute(() -> {
-                    try {
-                        final LoginResult result = checkDatabaseCredentials(username, password);
-
-                        // Update UI on the main thread using the handler
-                        mainThreadHandler.post(() -> {
-                            try {
-                                if (progressBar != null) progressBar.setVisibility(View.GONE);
-                                isLoggingIn = false;
-
-                                if (isBeingDestroyed) {
-                                    Log.w(TAG, "Activity is being destroyed, aborting login result processing.");
-                                    return;
-                                }
-
-                                if (result.isValid()) {
-                                    saveLoginState(result.isAdmin(), result.getEmployeeName());
-                                    if (result.isAdmin()) {
-                                        Log.i(TAG, "Admin login successful. Navigating to dashboard.");
-                                        navigateToAdminDashboard();
-                                    } else {
-                                        Log.i(TAG, "User login successful. Navigating to app drawer.");
-                                        navigateToAppDrawer();
-                                    }
-                                } else {
-                                    Log.w(TAG, "Login failed: " + result.getErrorMessage());
-                                    showError(result.getErrorMessage());
-                                }
-                            } catch (Exception e) {
-                                Log.e(TAG, "Error processing login result", e);
-                                showError(getString(R.string.login_error_generic));
-                            } finally {
-                                isLoggingIn = false;
-                                if (buttonLogin != null) buttonLogin.setEnabled(true);
-                            }
-                        });
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error during login check", e);
-                        mainThreadHandler.post(() -> {
-                            showError(getString(R.string.login_error_generic));
-                            isLoggingIn = false;
-                            if (progressBar != null) progressBar.setVisibility(View.GONE);
-                            if (buttonLogin != null) buttonLogin.setEnabled(true);
-                        });
-                    }
-                });
-            } catch (Exception e) {
-                Log.e(TAG, "Error in login button click handler", e);
-                showError(getString(R.string.login_error_generic));
-                isLoggingIn = false;
-                if (progressBar != null) progressBar.setVisibility(View.GONE);
-                if (buttonLogin != null) buttonLogin.setEnabled(true);
-            }
-        });
+        buttonLogin.setOnClickListener(v -> attemptLogin(false));
     }
 
     /**
@@ -607,6 +550,12 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
+        if (isLoginLockedOut()) {
+            long remainingSec = getRemainingLockoutSeconds();
+            showError("Too many failed login attempts. Try again in " + remainingSec + " seconds.");
+            return;
+        }
+
         // Prevent multiple simultaneous login attempts
         if (isLoggingIn) {
             Log.d(TAG, "Login already in progress");
@@ -616,7 +565,7 @@ public class LoginActivity extends AppCompatActivity {
         isLoggingIn = true;
 
         try {
-            if (editTextUsername == null || editTextPassword == null || 
+            if (editTextUsername == null || editTextPassword == null ||
                 progressBar == null || buttonLogin == null) {
                 Log.e(TAG, "UI elements are null");
                 isLoggingIn = false;
@@ -635,33 +584,22 @@ public class LoginActivity extends AppCompatActivity {
             String username = editTextUsername.getText().toString().trim();
             String password = editTextPassword.getText().toString().trim();
 
-            // Log the attempt (without showing the actual password)
-            Log.d(TAG, "Login attempt with username: [" + username + "], password length: " + password.length());
-
             // Validate inputs
-            boolean hasError = false;
             if (username.isEmpty()) {
-                usernameLayout.setError(getString(R.string.error_username_required));
-                hasError = true;
-            }
-
-            if (password.isEmpty()) {
-                passwordLayout.setError(getString(R.string.error_password_required));
-                hasError = true;
-            }
-
-            if (hasError) {
+                if (usernameLayout != null) usernameLayout.setError(getString(R.string.error_username_required));
                 isLoggingIn = false;
                 return;
             }
 
-            // Check storage permission only on Android 12 and below (always denied on Android 13+)
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-                    && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
-                        REQUEST_STORAGE_PERMISSION);
+            if (AppConfig.ADMIN_USERNAME.equals(username)
+                    && !SecureCredentialManager.hasAdminPasswordConfigured(this)) {
+                isLoggingIn = false;
+                showFirstTimeAdminPasswordSetupDialog(username);
+                return;
+            }
+
+            if (password.isEmpty()) {
+                if (passwordLayout != null) passwordLayout.setError(getString(R.string.error_password_required));
                 isLoggingIn = false;
                 return;
             }
@@ -670,58 +608,45 @@ public class LoginActivity extends AppCompatActivity {
             progressBar.setVisibility(View.VISIBLE);
             buttonLogin.setEnabled(false);
 
-            // Simulate network delay for better UX
-            handler.postDelayed(() -> {
-                // Check if activity is still active
-                if (isBeingDestroyed || isFinishing()) {
-                    Log.d(TAG, "Activity is finishing, cancelling login process");
-                    return;
-                }
-
-                try {
-                    // Check Keystore-encrypted Admin credential first, then database credentials
-                    LoginResult result;
-                    if (AppConfig.ADMIN_USERNAME.equals(username)
-                            && com.example.brahmastra.utils.SecureCredentialManager.verifyAdminPassword(this, password)) {
-                        result = new LoginResult(true, true, "Administrator", ROLE_ADMIN);
-                    } else {
-                        result = checkDatabaseCredentials(username, password);
+            executorService.execute(() -> {
+                LoginResult result = authenticateLocalCredentials(username, password);
+                mainThreadHandler.post(() -> {
+                    if (isBeingDestroyed || isFinishing()) {
+                        isLoggingIn = false;
+                        return;
                     }
-                    boolean isValid = result.isValid();
-                    boolean isAdmin = result.isAdmin();
-                    String employeeName = result.getEmployeeName();
-
-                    Log.d(TAG, "Database login result: valid=" + isValid + ", admin=" + isAdmin + 
-                           ", name=" + (isValid ? employeeName : "n/a"));
-
-                    if (isValid) {
-                        // Save login state
-                        saveLoginState(isAdmin, employeeName);
-
-                        // For admin login, prompt to set as default launcher first
-                        if (isAdmin) {
-                            promptDefaultLauncherAfterAdminLogin();
-                        } else {
-                            // For normal login, go directly to app drawer
-                            navigateToAppDrawer();
-                        }
-                    } else {
-                        // Show error message
-                        showError(result.getErrorMessage());
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error during login process", e);
-                    showError(getString(R.string.login_error_generic));
-                } finally {
-                    // Check again if activity is still active
-                    if (!isBeingDestroyed && !isFinishing()) {
-                        // Hide progress
+                    try {
                         if (progressBar != null) progressBar.setVisibility(View.GONE);
                         if (buttonLogin != null) buttonLogin.setEnabled(true);
+                        isLoggingIn = false;
+
+                        if (result.isValid()) {
+                            resetLoginFailures();
+                            SecurityAuditLogger.log(this, "LOGIN_SUCCESS",
+                                    "User=" + username + ", isAdmin=" + result.isAdmin());
+                            saveLoginState(result.isAdmin(), result.getEmployeeName());
+                            if (!PermissionUtils.isDefaultLauncher(this)) {
+                                promptDefaultLauncherAfterLogin(result.isAdmin());
+                            } else {
+                                completePostLoginNavigation(result.isAdmin());
+                            }
+                        } else {
+                            String lockoutMsg = recordLoginFailure(username);
+                            String err = lockoutMsg != null ? lockoutMsg :
+                                    (result.getErrorMessage() != null && !result.getErrorMessage().isEmpty()
+                                            ? result.getErrorMessage()
+                                            : "Invalid credentials - Please check your ID and password");
+                            showError(err);
+                        }
+                    } catch (Exception e) {
+                        Log.e(TAG, "Error during login result handling", e);
+                        isLoggingIn = false;
+                        if (progressBar != null) progressBar.setVisibility(View.GONE);
+                        if (buttonLogin != null) buttonLogin.setEnabled(true);
+                        showError(getString(R.string.login_error_generic));
                     }
-                    isLoggingIn = false;
-                }
-            }, 800); // Short delay for better UX
+                });
+            });
         } catch (Exception e) {
             Log.e(TAG, "Error in attemptLogin", e);
             isLoggingIn = false;
@@ -729,6 +654,52 @@ public class LoginActivity extends AppCompatActivity {
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
                 if (buttonLogin != null) buttonLogin.setEnabled(true);
             }
+        }
+    }
+
+    private boolean isLoginLockedOut() {
+        long lockoutUntil = prefs != null ? prefs.getLong(KEY_LOGIN_LOCKOUT_UNTIL, 0L) : 0L;
+        return System.currentTimeMillis() < lockoutUntil;
+    }
+
+    private long getRemainingLockoutSeconds() {
+        long lockoutUntil = prefs != null ? prefs.getLong(KEY_LOGIN_LOCKOUT_UNTIL, 0L) : 0L;
+        long remaining = lockoutUntil - System.currentTimeMillis();
+        return Math.max(1L, (remaining + 999L) / 1000L);
+    }
+
+    private void resetLoginFailures() {
+        if (prefs != null) {
+            prefs.edit()
+                    .putInt(KEY_LOGIN_ATTEMPTS, 0)
+                    .putLong(KEY_LOGIN_LOCKOUT_UNTIL, 0L)
+                    .apply();
+        }
+    }
+
+    private String recordLoginFailure(String username) {
+        if (prefs == null) {
+            return null;
+        }
+        int attempts = prefs.getInt(KEY_LOGIN_ATTEMPTS, 0) + 1;
+        SharedPreferences.Editor editor = prefs.edit().putInt(KEY_LOGIN_ATTEMPTS, attempts);
+        if (attempts >= MAX_LOGIN_ATTEMPTS) {
+            editor.putLong(KEY_LOGIN_LOCKOUT_UNTIL, System.currentTimeMillis() + LOGIN_TIMEOUT_MS);
+            editor.putInt(KEY_LOGIN_ATTEMPTS, 0);
+            editor.apply();
+            SecurityAuditLogger.log(this, "LOGIN_LOCKOUT", "Locked out after failed attempts for user=" + username);
+            return "Too many failed login attempts. Locked out for 30 seconds.";
+        }
+        editor.apply();
+        SecurityAuditLogger.log(this, "LOGIN_FAILED", "Failed attempt " + attempts + " for user=" + username);
+        return null;
+    }
+
+    private void completePostLoginNavigation(boolean isAdmin) {
+        if (isAdmin && sessionManager != null && sessionManager.isAdmin()) {
+            navigateToAdminDashboard();
+        } else {
+            navigateToAppDrawer();
         }
     }
 
@@ -774,9 +745,67 @@ public class LoginActivity extends AppCompatActivity {
         }
     }
 
+    private void showFirstTimeAdminPasswordSetupDialog(String username) {
+        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+
+        EditText newPwdInput = new EditText(this);
+        newPwdInput.setHint("New Admin Password (min 6 chars)");
+        newPwdInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        container.addView(newPwdInput);
+
+        EditText confirmPwdInput = new EditText(this);
+        confirmPwdInput.setHint("Confirm Admin Password");
+        confirmPwdInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        container.addView(confirmPwdInput);
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("Set Admin Password")
+                .setMessage("No admin password is configured on this device yet. Create a password to secure kiosk settings and exit.")
+                .setView(container)
+                .setCancelable(false)
+                .setPositiveButton("Save & Sign In", (dialog, which) -> {
+                    String newPwd = newPwdInput.getText().toString().trim();
+                    String confirmPwd = confirmPwdInput.getText().toString().trim();
+                    if (newPwd.length() < 6) {
+                        showError("Admin password must be at least 6 characters");
+                        return;
+                    }
+                    if (!newPwd.equals(confirmPwd)) {
+                        showError("Passwords do not match");
+                        return;
+                    }
+                    SecureCredentialManager.setAdminPassword(this, newPwd);
+                    SecurityAuditLogger.log(this, "ADMIN_PASSWORD_INITIALIZED",
+                            "First-time admin password configured for User=" + username);
+                    resetLoginFailures();
+                    saveLoginState(true, "Administrator");
+                    if (!PermissionUtils.isDefaultLauncher(this)) {
+                        promptDefaultLauncherAfterLogin(true);
+                    } else {
+                        completePostLoginNavigation(true);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private LoginResult authenticateLocalCredentials(String username, String password) {
+        if (AppConfig.ADMIN_USERNAME.equals(username)) {
+            if (SecureCredentialManager.verifyAdminPassword(this, password)) {
+                return new LoginResult(true, true, "Administrator", ROLE_ADMIN);
+            }
+            return new LoginResult(false, false, "", "Invalid credentials", true);
+        }
+        return checkDatabaseCredentials(username, password);
+    }
+
     /**
-     * Checks the username and password against the database for normal users,
-     * and strictly checks against 14428/14428 for admin access
+     * Checks the username and password against the database for normal users.
      */
     private LoginResult checkDatabaseCredentials(String inputPBNumber, String inputPassword) {
         Log.d(TAG, "Checking credentials for PB: " + inputPBNumber);
@@ -785,12 +814,6 @@ public class LoginActivity extends AppCompatActivity {
         if (inputPBNumber == null || inputPassword == null) {
             Log.e(TAG, "Null credentials provided");
             return new LoginResult(false, false, "", "Please enter valid credentials", true);
-        }
-
-        // Special case: Admin login
-        if ("14428".equals(inputPBNumber) && "14428".equals(inputPassword)) {
-            Log.d(TAG, "Admin credentials match - granting admin access");
-            return new LoginResult(true, true, "Admin User", ROLE_ADMIN);
         }
 
         // Regular user login: Check against database
@@ -870,30 +893,36 @@ public class LoginActivity extends AppCompatActivity {
                 return new LoginResult(false, false, "", "Cannot open database file.", true);
             }
             
-            // Prepare the query using the detected table name
-            String query = "SELECT " + COL_ROLE + ", " + COL_EMP_NAME + 
-                          " FROM " + detectedTableName + 
-                          " WHERE " + COL_ID + " = ? AND " + COL_PASSWORD + " = ?";
-            
+            // Prepare the query using the detected table name (verify password in constant time)
+            String query = "SELECT " + COL_ROLE + ", " + COL_EMP_NAME + ", " + COL_PASSWORD +
+                          " FROM " + detectedTableName +
+                          " WHERE " + COL_ID + " = ?";
+
             Log.d(TAG, "Using table: " + detectedTableName + " for login query");
-            
-            // Execute query with parameters
-            cursor = db.rawQuery(query, new String[]{String.valueOf(pbNumberInt), inputPassword});
+
+            // Execute query with PB number parameter only
+            cursor = db.rawQuery(query, new String[]{String.valueOf(pbNumberInt)});
 
             if (cursor == null) {
                 Log.e(TAG, "Query returned null cursor");
                 return new LoginResult(false, false, "", "Database query failed", true);
             }
-            
+
             Log.d(TAG, "Executed query for user: " + pbNumberInt + ". Found " + cursor.getCount() + " records.");
 
-            if (cursor.moveToFirst()) {
+            while (cursor.moveToNext()) {
+                int pwdIdx = cursor.getColumnIndex(COL_PASSWORD);
+                String storedPwd = pwdIdx >= 0 ? cursor.getString(pwdIdx) : null;
+                if (!SecureCredentialManager.verifyStoredPassword(storedPwd, inputPassword)) {
+                    continue;
+                }
+
                 int roleIdx = cursor.getColumnIndex(COL_ROLE);
                 int nameIdx = cursor.getColumnIndex(COL_EMP_NAME);
-                
+
                 String role = ROLE_USER; // Default to user role
                 String name = "";
-                
+
                 try {
                     if (roleIdx >= 0) {
                         role = cursor.getString(roleIdx);
@@ -902,7 +931,7 @@ public class LoginActivity extends AppCompatActivity {
                 } catch (Exception e) {
                     Log.w(TAG, "Error reading role column", e);
                 }
-                
+
                 try {
                     if (nameIdx >= 0) {
                         name = cursor.getString(nameIdx);
@@ -911,13 +940,12 @@ public class LoginActivity extends AppCompatActivity {
                 } catch (Exception e) {
                     Log.w(TAG, "Error reading name column", e);
                 }
-                
+
                 Log.d(TAG, "Login successful from DB - Role: " + role + ", Name: " + name);
                 return new LoginResult(true, false, name, role); // isAdmin is always false for DB login
-            } else {
-                Log.w(TAG, "Invalid credentials in DB for user: " + pbNumberInt);
-                return new LoginResult(false, false, "", "Invalid credentials - Please check your ID and password", true);
             }
+            Log.w(TAG, "Invalid credentials in DB for user: " + pbNumberInt);
+            return new LoginResult(false, false, "", "Invalid credentials - Please check your ID and password", true);
         } catch (SQLiteCantOpenDatabaseException coe) {
             Log.e(TAG, "Cannot open database " + detectedDbName + ": " + coe.getMessage(), coe);
             return new LoginResult(false, false, "", "Cannot open database file. It might be corrupt or inaccessible.", true);
@@ -952,48 +980,34 @@ public class LoginActivity extends AppCompatActivity {
         }
     }
 
-    /**
-     * Prompt admin to set app as default launcher after successful login
-     */
-    private void promptDefaultLauncherAfterAdminLogin() {
+    private void promptDefaultLauncherAfterLogin(boolean isAdmin) {
+        pendingAdminAfterLauncherPrompt = isAdmin;
         try {
             new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.admin_default_launcher_title)
                 .setMessage(R.string.admin_default_launcher_message)
-                .setPositiveButton(R.string.btn_yes, (dialog, which) -> {
-                    openDefaultLauncherSettings();
-                })
-                .setNegativeButton(R.string.btn_no, (dialog, which) -> {
-                    // Navigate to admin dashboard without changing default launcher
-                    navigateToAdminDashboard();
-                })
+                .setPositiveButton(R.string.btn_yes, (dialog, which) -> openDefaultLauncherSettings())
+                .setNegativeButton(R.string.btn_no, (dialog, which) -> completePostLoginNavigation(pendingAdminAfterLauncherPrompt))
                 .setCancelable(false)
                 .show();
         } catch (Exception e) {
-            Log.e(TAG, "Error showing admin launcher prompt", e);
-            // If dialog fails, fallback to navigating directly
-            navigateToAdminDashboard();
+            Log.e(TAG, "Error showing default launcher prompt", e);
+            completePostLoginNavigation(pendingAdminAfterLauncherPrompt);
         }
     }
 
-    /**
-     * Open settings to change default launcher
-     */
     private void openDefaultLauncherSettings() {
         try {
-            Intent intent = new Intent(Settings.ACTION_HOME_SETTINGS);
-            if (intent.resolveActivity(getPackageManager()) != null) {
-                startActivity(intent);
-                // Navigate to admin dashboard after attempting to set default launcher
-                handler.postDelayed(this::navigateToAdminDashboard, 500);
-            } else {
-                // Fallback if settings not available
-                Toast.makeText(this, R.string.unable_to_open_settings, Toast.LENGTH_SHORT).show();
-                navigateToAdminDashboard();
+            Intent intent = PermissionUtils.createDefaultLauncherIntent(this);
+            if (intent != null) {
+                defaultLauncherPromptLauncher.launch(intent);
+                return;
             }
+            Toast.makeText(this, R.string.unable_to_open_settings, Toast.LENGTH_SHORT).show();
+            completePostLoginNavigation(pendingAdminAfterLauncherPrompt);
         } catch (Exception e) {
             Log.e(TAG, "Error opening default launcher settings", e);
-            navigateToAdminDashboard();
+            completePostLoginNavigation(pendingAdminAfterLauncherPrompt);
         }
     }
 
@@ -1049,8 +1063,11 @@ public class LoginActivity extends AppCompatActivity {
      */
     private void navigateToAppDrawer() {
         try {
-            // Make sure login state is saved before navigation
-            saveLoginState(false, "User");
+            // Fail closed to LoginActivity if no valid session exists
+            if (sessionManager == null || !sessionManager.isLoggedIn()) {
+                Log.w(TAG, "Cannot navigate to launcher without an active session");
+                return;
+            }
             
             // Create intent with proper flags to avoid task stack issues
             Intent intent = new Intent(this, ModernLauncherActivity.class);
@@ -1060,10 +1077,14 @@ public class LoginActivity extends AppCompatActivity {
             // Add debug info to track navigation
             Log.d(TAG, "Navigating to modern launcher");
             
-            // Start the activity with a short delay to ensure UI is ready
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            // Start the activity with a short delay using lifecycle-managed handler
+            mainThreadHandler.postDelayed(() -> {
+                if (isBeingDestroyed || isFinishing()) {
+                    return;
+                }
                 try {
                     // FIX: Wrap with comprehensive exception handling
+                    authorizeKioskExit();
                     startActivity(intent);
                     finish(); // Finish this activity after navigation
                 } catch (android.content.ActivityNotFoundException e) {
@@ -1092,9 +1113,15 @@ public class LoginActivity extends AppCompatActivity {
      */
     private void navigateToAdminDashboard() {
         try {
+            if (sessionManager == null || !sessionManager.isAdmin()) {
+                Log.w(TAG, "Blocked non-admin navigation to AdminDashboardActivity");
+                navigateToAppDrawer();
+                return;
+            }
             Intent intent = new Intent(this, AdminDashboardActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             // FIX: Wrap with comprehensive exception handling
+            authorizeKioskExit();
             startActivity(intent);
             finish();
         } catch (android.content.ActivityNotFoundException e) {
@@ -1119,77 +1146,30 @@ public class LoginActivity extends AppCompatActivity {
     }
 
     @Override
-    @SuppressLint("MissingSuperCall")
-    public void onBackPressed() {
-        // Disable back button for security
-        // Not calling super.onBackPressed() to prevent back action
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // For Android 12+, use the new back press system
-            // This prevents the back action entirely
-        } else {
-            // For older versions, just return without calling super
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
+    protected void onDestroyKiosk() {
         try {
-            isBeingDestroyed = true; // Set flag before super.onDestroy()
-            Log.d(TAG, "onDestroy called - cleaning up resources");
-            
-            // Remove any pending callbacks from handlers to prevent memory leaks
-            try {
-                if (mainThreadHandler != null) {
-                    mainThreadHandler.removeCallbacksAndMessages(null);
-                    Log.d(TAG, "Removed main thread handler callbacks");
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Error removing main thread handler callbacks", e);
+            isBeingDestroyed = true;
+            Log.d(TAG, "onDestroyKiosk called - cleaning up resources");
+            if (mainThreadHandler != null) {
+                mainThreadHandler.removeCallbacksAndMessages(null);
             }
-            
-            try {
-                if (handler != null) {
-                    handler.removeCallbacksAndMessages(null);
-                    Log.d(TAG, "Removed handler callbacks");
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Error removing handler callbacks", e);
+            if (handler != null) {
+                handler.removeCallbacksAndMessages(null);
             }
-            
-            // Shut down the executor service to release resources
-            try {
-                if (executorService != null && !executorService.isShutdown()) {
-                    Log.d(TAG, "Shutting down executor service");
-                    executorService.shutdownNow(); // Force shutdown for immediate cleanup
-                    Log.d(TAG, "Executor service shut down successfully");
-                }
-            } catch (Exception e) {
-                Log.e(TAG, "Error shutting down executor service", e);
+            if (executorService != null && !executorService.isShutdown()) {
+                executorService.shutdownNow();
             }
-            
-            // Clear any UI references to help GC
-            try {
-                editTextUsername = null;
-                editTextPassword = null;
-                buttonLogin = null;
-                progressBar = null;
-                textViewError = null;
-                usernameLayout = null;
-                passwordLayout = null;
-                logoImageView = null;
-                loginContainer = null;
-            } catch (Exception e) {
-                Log.e(TAG, "Error clearing UI references", e);
-            }
-            
+            editTextUsername = null;
+            editTextPassword = null;
+            buttonLogin = null;
+            progressBar = null;
+            textViewError = null;
+            usernameLayout = null;
+            passwordLayout = null;
+            logoImageView = null;
+            loginContainer = null;
         } catch (Exception e) {
-            Log.e(TAG, "Critical error in onDestroy", e);
-        } finally {
-            try {
-                super.onDestroy();
-            } catch (Exception e) {
-                Log.e(TAG, "Error calling super.onDestroy()", e);
-            }
+            Log.e(TAG, "Critical error in onDestroyKiosk", e);
         }
     }
 
@@ -1220,7 +1200,7 @@ public class LoginActivity extends AppCompatActivity {
             final Animation finalFadeIn = fadeIn;
             final Animation finalSlideUp = slideUp;
             
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            mainThreadHandler.postDelayed(() -> {
                 try {
                     if (!isBeingDestroyed && !isFinishing()) {
                         if (logoImageView != null && finalScaleIn != null) {
@@ -1236,7 +1216,7 @@ public class LoginActivity extends AppCompatActivity {
                 }
             }, 100);
 
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            mainThreadHandler.postDelayed(() -> {
                 try {
                     if (!isBeingDestroyed && !isFinishing()) {
                         View titleView = findViewById(R.id.textViewTitle);
@@ -1249,7 +1229,7 @@ public class LoginActivity extends AppCompatActivity {
                 }
             }, 400);
 
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            mainThreadHandler.postDelayed(() -> {
                 try {
                     if (!isBeingDestroyed && !isFinishing()) {
                         View cardView = findViewById(R.id.cardView);
@@ -1335,51 +1315,7 @@ public class LoginActivity extends AppCompatActivity {
                             ", size: " + (testFile.exists() ? testFile.length() : "N/A") + ")\n";
                     }
 
-                    // APPROACH 1: Try using Runtime.exec commands with root privileges
-                    for (String sourcePath : possibleSourcePaths) {
-                        if (success) break;
-
-                        try {
-                            // Try using su command first (for rooted devices)
-                            String copyCommand = "cat " + sourcePath + " > " + destFile.getAbsolutePath();
-
-                            Process process = Runtime.getRuntime().exec(new String[]{"su", "-c", copyCommand});
-                            int exitCode = process.waitFor();
-
-                            if (exitCode == 0 && destFile.exists() && destFile.length() > 0) {
-                                debugDetail += "SUCCESS: Copied with su command using path: " + sourcePath + "\n";
-                                success = true;
-                                break;
-                            } else {
-                                debugDetail += "FAILED: su command failed (exit code: " + exitCode + 
-                                           ") for path: " + sourcePath + "\n";
-                            }
-                        } catch (Exception e) {
-                            debugDetail += "ERROR: su command exception: " + e.getMessage() + "\n";
-                        }
-                    }
-
-                    // APPROACH 2: Try non-root commands
-                    if (!success) {
-                        for (String sourcePath : possibleSourcePaths) {
-                            try {
-                                Process process = Runtime.getRuntime().exec(new String[]{"cat", sourcePath, ">", destFile.getAbsolutePath()});
-                                int exitCode = process.waitFor();
-
-                                if (exitCode == 0 && destFile.exists() && destFile.length() > 0) {
-                                    debugDetail += "SUCCESS: Copied with cat command using path: " + sourcePath + "\n";
-                                    success = true;
-                                    break;
-                                } else {
-                                    debugDetail += "FAILED: cat command failed for path: " + sourcePath + "\n";
-                                }
-                            } catch (Exception e) {
-                                debugDetail += "ERROR: cat command exception: " + e.getMessage() + "\n";
-                            }
-                        }
-                    }
-
-                    // APPROACH 3: Try Java file IO
+                    // Copy database using standard Java file I/O (no root/shell execution)
                     if (!success) {
                         for (String sourcePath : possibleSourcePaths) {
                             File sourceFile = new File(sourcePath);
@@ -1518,6 +1454,9 @@ public class LoginActivity extends AppCompatActivity {
                 final String finalDebugDetail = debugDetail;
 
                 runOnUiThread(() -> {
+                    if (isBeingDestroyed || isFinishing() || progressBar == null) {
+                        return;
+                    }
                     progressBar.setVisibility(View.GONE);
 
                     if (finalSuccess) {
@@ -1550,7 +1489,7 @@ public class LoginActivity extends AppCompatActivity {
             }).start();
         } catch (Exception e) {
             Log.e(TAG, "Error initiating direct database import", e);
-            progressBar.setVisibility(View.GONE);
+            if (progressBar != null) progressBar.setVisibility(View.GONE);
             Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
 
             // Try legacy approach if initial approach fails completely
@@ -1709,6 +1648,9 @@ public class LoginActivity extends AppCompatActivity {
 
                 // Show result on UI thread
                 runOnUiThread(() -> {
+                    if (isBeingDestroyed || isFinishing() || progressBar == null) {
+                        return;
+                    }
                     progressBar.setVisibility(View.GONE);
 
                     if (finalSuccess) {
@@ -1726,7 +1668,7 @@ public class LoginActivity extends AppCompatActivity {
             }).start();
         } catch (Exception e) {
             Log.e(TAG, "Error initiating database import", e);
-            progressBar.setVisibility(View.GONE);
+            if (progressBar != null) progressBar.setVisibility(View.GONE);
             Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
             showManualCopyInstructions();
         }
@@ -2047,9 +1989,12 @@ public class LoginActivity extends AppCompatActivity {
      */
     private void importDatabase() {
         try {
-            // Check if we have storage permission
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
-                    != PackageManager.PERMISSION_GRANTED) {
+            // Check storage permission (version-aware for Android 11+/13+)
+            boolean hasStorage = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? Environment.isExternalStorageManager()
+                    : ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE)
+                            == PackageManager.PERMISSION_GRANTED;
+            if (!hasStorage && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 Log.w(TAG, "Storage permission not granted, requesting");
                 ActivityCompat.requestPermissions(this,
                         new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},

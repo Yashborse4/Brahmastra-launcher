@@ -1,24 +1,31 @@
 package com.example.brahmastra.managers;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.RestrictionsManager;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
 
 import com.example.brahmastra.AppConfig;
+import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 import com.example.brahmastra.utils.SecurityAuditLogger;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * Applies enterprise MDM policies from Android Managed Configurations (RestrictionsManager)
@@ -27,6 +34,9 @@ import java.util.Set;
 public final class MdmPolicySyncManager {
 
     private static final String TAG = "MdmPolicySync";
+    private static final int MAX_POLICY_BYTES = 64 * 1024; // 64 KB cap
+    private static final String HEADER_SIGNATURE = "X-Brahmastra-Signature";
+    private static final String KEY_ALLOWED_MDM_HOSTS = "mdm_allowed_hosts";
 
     private MdmPolicySyncManager() {
     }
@@ -81,6 +91,11 @@ public final class MdmPolicySyncManager {
                 }
             }
             editor.apply();
+            BrahmastraDeviceAdminReceiver.syncLockTaskPackages(context);
+            SystemControlManager.enforceCurrentPolicies(context);
+            Intent refreshIntent = new Intent(AppConfig.ACTION_REFRESH_APP_LIST);
+            refreshIntent.setPackage(context.getPackageName());
+            context.sendBroadcast(refreshIntent);
             SecurityAuditLogger.log(context, "MDM_SYNC", "Applied Managed Configurations");
         } catch (Exception e) {
             Log.w(TAG, "Error applying managed restrictions", e);
@@ -122,6 +137,11 @@ public final class MdmPolicySyncManager {
                 editor.putStringSet(AppConfig.KEY_WHITELISTED_APPS, set);
             }
             editor.apply();
+            BrahmastraDeviceAdminReceiver.syncLockTaskPackages(context);
+            SystemControlManager.enforceCurrentPolicies(context);
+            Intent refreshIntent = new Intent(AppConfig.ACTION_REFRESH_APP_LIST);
+            refreshIntent.setPackage(context.getPackageName());
+            context.sendBroadcast(refreshIntent);
             SecurityAuditLogger.log(context, "MDM_JSON_SYNC", "Applied JSON policy");
             return true;
         } catch (Exception e) {
@@ -131,35 +151,137 @@ public final class MdmPolicySyncManager {
     }
 
     /**
-     * Fetches JSON policy from an HTTPS MDM endpoint (must be called on background thread).
+     * Fetches JSON policy from an allowlisted HTTPS MDM endpoint using hosts
+     * configured under {@code mdm_allowed_hosts} in {@link AppConfig#PREF_NAME}.
+     * Fails closed when no allowlisted host is configured.
      */
     public static boolean syncFromEndpoint(Context context, String endpointUrl) {
-        if (context == null || endpointUrl == null || !endpointUrl.startsWith("https://")) {
+        if (context == null) {
             return false;
         }
-        HttpURLConnection conn = null;
+        Set<String> allowedHosts = context.getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE)
+                .getStringSet(KEY_ALLOWED_MDM_HOSTS, null);
+        return syncFromEndpoint(context, endpointUrl, allowedHosts, null, null);
+    }
+
+    /**
+     * Fetches and verifies a JSON policy from an allowlisted HTTPS MDM endpoint
+     * (must be called on a background thread).
+     *
+     * @param context      Application/Activity context
+     * @param endpointUrl  HTTPS URL to fetch policy JSON from
+     * @param allowedHosts Non-empty set of permitted hostnames (case-insensitive)
+     * @param bearerToken  Optional Bearer token for Authorization header
+     * @param hmacSecret   Optional HMAC-SHA256 shared secret to verify {@value #HEADER_SIGNATURE}
+     */
+    public static boolean syncFromEndpoint(Context context,
+                                           String endpointUrl,
+                                           Set<String> allowedHosts,
+                                           String bearerToken,
+                                           String hmacSecret) {
+        if (context == null || endpointUrl == null || endpointUrl.trim().isEmpty()) {
+            return false;
+        }
+        if (allowedHosts == null || allowedHosts.isEmpty()) {
+            Log.w(TAG, "Refusing remote MDM sync: no allowedHosts configured");
+            return false;
+        }
+        HttpsURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
-            conn.setRequestMethod("GET");
-            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+            URL url = new URL(endpointUrl.trim());
+            if (!"https".equalsIgnoreCase(url.getProtocol())) {
+                Log.w(TAG, "Refusing remote MDM sync: non-HTTPS scheme");
                 return false;
             }
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
+            String host = url.getHost() != null ? url.getHost().toLowerCase(Locale.ROOT) : "";
+            boolean hostAllowed = false;
+            for (String allowed : allowedHosts) {
+                if (allowed != null && host.equals(allowed.trim().toLowerCase(Locale.ROOT))) {
+                    hostAllowed = true;
+                    break;
                 }
             }
-            return applyPolicyJson(context, sb.toString());
+            if (!hostAllowed) {
+                Log.w(TAG, "Refusing remote MDM sync: host not in allowlist: " + host);
+                return false;
+            }
+
+            conn = (HttpsURLConnection) url.openConnection();
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            if (bearerToken != null && !bearerToken.trim().isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + bearerToken.trim());
+            }
+            if (conn.getResponseCode() != HttpsURLConnection.HTTP_OK) {
+                return false;
+            }
+
+            int contentLength = conn.getContentLength();
+            if (contentLength > MAX_POLICY_BYTES) {
+                Log.w(TAG, "Refusing remote MDM policy: contentLength exceeds cap (" + contentLength + ")");
+                return false;
+            }
+
+            byte[] payloadBytes = readBounded(conn.getInputStream(), MAX_POLICY_BYTES);
+            if (payloadBytes == null) {
+                Log.w(TAG, "Refusing remote MDM policy: response exceeded " + MAX_POLICY_BYTES + " bytes");
+                return false;
+            }
+
+            if (hmacSecret != null && !hmacSecret.isEmpty()) {
+                String providedSig = conn.getHeaderField(HEADER_SIGNATURE);
+                if (!verifyHmacSha256(payloadBytes, hmacSecret, providedSig)) {
+                    Log.w(TAG, "Refusing remote MDM policy: HMAC signature mismatch");
+                    SecurityAuditLogger.log(context, "MDM_SYNC_REJECTED", "Invalid HMAC signature");
+                    return false;
+                }
+            }
+
+            return applyPolicyJson(context, new String(payloadBytes, StandardCharsets.UTF_8));
         } catch (Exception e) {
             Log.w(TAG, "Remote MDM sync failed: " + e.getMessage());
             return false;
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static byte[] readBounded(InputStream inputStream, int maxBytes) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[4096];
+        int total = 0;
+        int read;
+        try (InputStream in = inputStream) {
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    return null;
+                }
+                out.write(buffer, 0, read);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static boolean verifyHmacSha256(byte[] payload, String secret, String providedHex) {
+        if (providedHex == null || providedHex.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] expected = mac.doFinal(payload);
+            StringBuilder sb = new StringBuilder(expected.length * 2);
+            for (byte b : expected) {
+                sb.append(String.format(Locale.ROOT, "%02x", b));
+            }
+            byte[] expectedBytes = sb.toString().getBytes(StandardCharsets.US_ASCII);
+            byte[] providedBytes = providedHex.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII);
+            return MessageDigest.isEqual(expectedBytes, providedBytes);
+        } catch (Exception e) {
+            return false;
         }
     }
 }

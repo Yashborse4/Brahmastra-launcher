@@ -6,13 +6,19 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.UserManager;
 import android.util.Log;
 
 import com.example.brahmastra.LoginActivity;
 import com.example.brahmastra.ModernLauncherActivity;
+import com.example.brahmastra.activities.TrampolineActivity;
 import com.example.brahmastra.managers.PermissionManager;
+import com.example.brahmastra.managers.SystemControlManager;
+import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
+import com.example.brahmastra.services.KioskPersistenceService;
 import com.example.brahmastra.services.NetworkMonitorService;
 import com.example.brahmastra.services.OverlayService;
+import com.example.brahmastra.utils.SessionManager;
 
 /**
  * Centralized boot initializer that handles all startup tasks,
@@ -50,6 +56,11 @@ public class BootInitializer {
      * Initialize all boot-time components
      */
     public void initializeOnBoot() {
+        UserManager userManager = (UserManager) context.getSystemService(Context.USER_SERVICE);
+        if (userManager != null && !userManager.isUserUnlocked()) {
+            Log.w(TAG, "Skipping boot initialization while CE storage is locked");
+            return;
+        }
         Log.i(TAG, "Starting boot initialization process...");
         
         // Record boot time
@@ -79,13 +90,19 @@ public class BootInitializer {
      */
     public void initializeOnLaunch() {
         Log.i(TAG, "Starting normal launch initialization...");
-        
+
         // Immediate permission check for normal launch
         checkPermissions();
-        
-        // Start essential services
-        startEssentialServices();
-        
+
+        // Delay starting foreground/kiosk services until setup onboarding is complete
+        boolean setupComplete = context.getSharedPreferences("SetupPrefs", Context.MODE_PRIVATE)
+                .getBoolean("isSetupComplete", false);
+        if (setupComplete) {
+            startEssentialServices();
+        } else {
+            Log.d(TAG, "Deferring essential services until permission onboarding completes");
+        }
+
         Log.d(TAG, "Launch initialization completed");
     }
     
@@ -140,13 +157,8 @@ public class BootInitializer {
      */
     private void clearLoginState() {
         try {
-            SharedPreferences.Editor editor = preferences.edit();
-            editor.putBoolean("isLoggedIn", false);
-            editor.putBoolean("isAdmin", false);
-            editor.putLong("sessionStartTime", 0);
-            editor.apply();
-            
-            Log.d(TAG, "Login state cleared");
+            SessionManager.getInstance(context).clearSession();
+            Log.d(TAG, "Login state cleared via SessionManager");
         } catch (Exception e) {
             Log.e(TAG, "Error clearing login state", e);
         }
@@ -167,11 +179,7 @@ public class BootInitializer {
             if (!preferences.contains("kiosk_mode_enabled")) {
                 editor.putBoolean("kiosk_mode_enabled", true);
             }
-            
-            if (!preferences.contains("network_monitoring_enabled")) {
-                editor.putBoolean("network_monitoring_enabled", true);
-            }
-            
+
             if (!preferences.contains("auto_start_services")) {
                 editor.putBoolean("auto_start_services", true);
             }
@@ -241,14 +249,15 @@ public class BootInitializer {
         try {
             Log.d(TAG, "Starting essential services...");
             
-            // Start NetworkMonitorService if enabled
-            if (preferences.getBoolean("network_monitoring_enabled", true)) {
-                startNetworkMonitorService();
-            }
+            // Always start NetworkMonitorService & enforce current Wi-Fi/BT policies
+            startNetworkMonitorService();
+            SystemControlManager.enforceCurrentPolicies(context);
             
-            // Start OverlayService for kiosk mode if enabled
-            if (preferences.getBoolean("kiosk_mode_enabled", true)) {
+            // Start OverlayService & KioskPersistenceService for kiosk mode if enabled
+            if (preferences.getBoolean("kiosk_mode_enabled", true)
+                    && BrahmastraDeviceAdminReceiver.isKioskModeActive(context)) {
                 startOverlayService();
+                startKioskPersistenceService();
             }
             
             servicesStarted = true;
@@ -292,6 +301,15 @@ public class BootInitializer {
             Log.e(TAG, "Failed to start OverlayService", e);
         }
     }
+
+    private void startKioskPersistenceService() {
+        try {
+            KioskPersistenceService.startService(context);
+            Log.d(TAG, "KioskPersistenceService started");
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to start KioskPersistenceService", e);
+        }
+    }
     
     /**
      * Start launcher activity with delay for boot scenario
@@ -309,7 +327,7 @@ public class BootInitializer {
         try {
             Log.d(TAG, "Starting launcher activity...");
             
-            boolean isLoggedIn = preferences.getBoolean("isLoggedIn", false);
+            boolean isLoggedIn = SessionManager.getInstance(context).isLoggedIn();
             
             Intent launcherIntent;
             if (isLoggedIn) {
@@ -322,10 +340,10 @@ public class BootInitializer {
                 launcherIntent.putExtra("from_boot_initialization", true);
             }
             
-            launcherIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | 
+            launcherIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
                                    Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            
-            context.startActivity(launcherIntent);
+
+            TrampolineActivity.launchFromBootReceiver(context, launcherIntent);
             
             launcherStarted = true;
             checkInitializationComplete();
@@ -348,13 +366,14 @@ public class BootInitializer {
             
             Log.i(TAG, "Boot initialization completed successfully");
             
-            // Broadcast initialization complete
+            // Broadcast initialization complete (package-scoped)
             Intent broadcastIntent = new Intent("com.example.brahmastra.BOOT_INITIALIZATION_COMPLETE");
+            broadcastIntent.setPackage(context.getPackageName());
             broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
             broadcastIntent.putExtra("permissions_checked", permissionsChecked);
             broadcastIntent.putExtra("services_started", servicesStarted);
             broadcastIntent.putExtra("launcher_started", launcherStarted);
-            
+
             context.sendBroadcast(broadcastIntent);
         }
     }

@@ -6,401 +6,348 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
-import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothManager;
-import android.content.ComponentName;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.BroadcastReceiver;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
-import android.content.res.Resources;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.net.wifi.WifiManager;
 import android.os.Build;
-import android.os.Handler;
 import android.os.IBinder;
-import android.os.Looper;
-import android.os.PowerManager;
-import android.provider.Settings;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.res.ResourcesCompat;
 
-import com.example.brahmastra.MainActivity;
+import com.example.brahmastra.AppConfig;
+import com.example.brahmastra.ModernLauncherActivity;
 import com.example.brahmastra.R;
-import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
+import com.example.brahmastra.managers.SystemControlManager;
 
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A foreground service that monitors and controls network connectivity (Wi-Fi/Bluetooth)
- * to enforce network policies of the Brahmastra launcher.
+ * Event-driven foreground service that enforces Wi-Fi and Bluetooth kiosk policies.
+ * Uses BroadcastReceiver + ConnectivityManager.NetworkCallback + OnSharedPreferenceChangeListener
+ * with bounded exponential backoff retries ONLY when actual radio state disagrees with policy.
+ * Zero idle polling when radio state matches policy.
  */
 public class NetworkMonitorService extends Service {
-    
-    // Custom actions for broadcasting requests to Activities
+
     public static final String ACTION_REQUEST_WIFI_DISABLE = "com.example.brahmastra.REQUEST_WIFI_DISABLE";
     public static final String ACTION_REQUEST_BLUETOOTH_DISABLE = "com.example.brahmastra.REQUEST_BLUETOOTH_DISABLE";
-    
+
     private static final String TAG = "NetworkMonitorService";
     private static final String CHANNEL_ID = "NetworkMonitorChannel";
     private static final int NOTIFICATION_ID = 1001;
-    private static final long CHECK_INTERVAL_MS = 5000; // 5 seconds for more frequent checks
-    private static final String PREF_NAME = "NetworkMonitorPrefs";
-    private static final String KEY_RESTART_COUNT = "restart_count";
-    private static final int MAX_RESTART_COUNT = 5; // Maximum number of quick restarts
-    
-    private WifiManager wifiManager;
-    private BluetoothAdapter bluetoothAdapter;
-    private DevicePolicyManager devicePolicyManager;
-    private ComponentName adminComponentName;
-    private Handler handler;
-    private PowerManager.WakeLock wakeLock;
+
     private ScheduledExecutorService executor;
-    private AtomicBoolean isServiceRunning = new AtomicBoolean(false);
-    private AtomicBoolean isDestroying = new AtomicBoolean(false);
-    private AtomicInteger consecutiveFailures = new AtomicInteger(0);
-    
-    // BroadcastReceiver to listen for WiFi and Bluetooth state changes
+    private ScheduledFuture<?> wifiRetryFuture;
+    private ScheduledFuture<?> btRetryFuture;
+    private int wifiRetryAttempt = 0;
+    private int btRetryAttempt = 0;
+
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback wifiNetworkCallback;
+    private SharedPreferences appPrefs;
+    private final AtomicBoolean isServiceRunning = new AtomicBoolean(false);
+    private final AtomicBoolean isDestroying = new AtomicBoolean(false);
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefChangeListener =
+            (prefs, key) -> {
+                if (AppConfig.KEY_ALLOW_USER_WIFI.equals(key)) {
+                    resetWifiRetry();
+                    triggerEnforcementAsync();
+                } else if (AppConfig.KEY_ALLOW_USER_BLUETOOTH.equals(key)) {
+                    resetBluetoothRetry();
+                    triggerEnforcementAsync();
+                }
+            };
+
     private final BroadcastReceiver stateChangeReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
             String action = intent.getAction();
-            
-            // Immediate reaction to state changes
+
             if (WifiManager.WIFI_STATE_CHANGED_ACTION.equals(action)) {
                 int wifiState = intent.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN);
-                if (wifiState == WifiManager.WIFI_STATE_ENABLING || 
-                    wifiState == WifiManager.WIFI_STATE_ENABLED) {
-                    Log.d(TAG, "IMMEDIATE ACTION: WiFi state change detected - WiFi being enabled, disabling it");
-                    disableWifi();
+                boolean wifiAllowed = SystemControlManager.isWifiAllowed(NetworkMonitorService.this);
+                boolean unexpectedOn = !wifiAllowed && (wifiState == WifiManager.WIFI_STATE_ENABLING
+                        || wifiState == WifiManager.WIFI_STATE_ENABLED);
+                boolean unexpectedOff = wifiAllowed && (wifiState == WifiManager.WIFI_STATE_DISABLING
+                        || wifiState == WifiManager.WIFI_STATE_DISABLED);
+                if (unexpectedOn || unexpectedOff) {
+                    Log.d(TAG, "Wi-Fi state event (" + wifiState + ") disagrees with allow=" + wifiAllowed);
+                    resetWifiRetry();
+                    triggerEnforcementAsync();
                 }
-            } 
-            else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
-                int btState = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_OFF);
-                if (btState == BluetoothAdapter.STATE_TURNING_ON || 
-                    btState == BluetoothAdapter.STATE_ON) {
-                    Log.d(TAG, "IMMEDIATE ACTION: Bluetooth state change detected - Bluetooth being enabled, disabling it");
-                    disableBluetooth();
+            } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+                int btState = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+                boolean btAllowed = SystemControlManager.isBluetoothAllowed(NetworkMonitorService.this);
+                boolean unexpectedOn = !btAllowed && (btState == BluetoothAdapter.STATE_TURNING_ON
+                        || btState == BluetoothAdapter.STATE_ON);
+                boolean unexpectedOff = btAllowed && (btState == BluetoothAdapter.STATE_TURNING_OFF
+                        || btState == BluetoothAdapter.STATE_OFF);
+                if (unexpectedOn || unexpectedOff) {
+                    Log.d(TAG, "Bluetooth state event (" + btState + ") disagrees with allow=" + btAllowed);
+                    resetBluetoothRetry();
+                    triggerEnforcementAsync();
                 }
-            }
-            else if (Intent.ACTION_SCREEN_ON.equals(action)) {
-                // When screen turns on, immediately check network states
-                Log.d(TAG, "Screen turned on - checking network states immediately");
-                checkAndDisableNetworks();
-            }
-        }
-    };
-    
-    // The monitoring runnable
-    private final Runnable monitorRunnable = new Runnable() {
-        @Override
-        public void run() {
-            // Skip if service is being destroyed
-            if (isDestroying.get()) {
-                Log.d(TAG, "Service is being destroyed, stopping monitoring");
-                return;
-            }
-            
-            try {
-                checkAndDisableNetworks();
-                // Reset consecutive failures counter on success
-                consecutiveFailures.set(0);
-            } catch (Exception e) {
-                Log.e(TAG, "Error in monitoring networks", e);
-                // Increment failure counter
-                int failures = consecutiveFailures.incrementAndGet();
-                if (failures > 5) {
-                    // After 5 consecutive failures, try to restart the service
-                    Log.w(TAG, "Too many consecutive failures (" + failures + "), attempting service restart");
-                    tryRestartService();
-                    consecutiveFailures.set(0);
-                }
-            } finally {
-                // Schedule next check if service is still running
-                if (isServiceRunning.get() && !isDestroying.get() && handler != null) {
-                    handler.postDelayed(this, CHECK_INTERVAL_MS);
-                }
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                triggerEnforcementAsync();
             }
         }
     };
-    
+
     @Override
     public void onCreate() {
         super.onCreate();
         Log.d(TAG, "NetworkMonitorService onCreate");
-        
+
         try {
-            // Wake lock acquisition removed - Foreground service status should suffice
-            // acquireWakeLock(); 
-            
-            // Initialize managers
-            initializeManagers();
-            
-            // Create notification channel for foreground service
             createNotificationChannel();
-            
-            // Initialize handler on main thread
-            handler = new Handler(Looper.getMainLooper());
-            
-            // Create background executor for additional checks
             executor = Executors.newSingleThreadScheduledExecutor();
-            
-            // Register broadcast receivers for state changes
+
+            appPrefs = getApplicationContext().getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE);
+            appPrefs.registerOnSharedPreferenceChangeListener(prefChangeListener);
+
             registerNetworkStateReceivers();
-            
+            registerWifiNetworkCallback();
+
             isServiceRunning.set(true);
             isDestroying.set(false);
-            
-            // Reset restart count on successful creation
-            resetRestartCount();
         } catch (Exception e) {
             Log.e(TAG, "Error in onCreate", e);
         }
     }
-    
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Log.d(TAG, "NetworkMonitorService onStartCommand");
-        
+
         try {
-            // Create notification channel and start foreground IMMEDIATELY
             createNotificationChannel();
-            startForeground();
-            
-            // Check for required permissions after starting foreground
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "Missing notification permission for Android 13+, but service is running");
-                // Don't stop the service, just log the warning
+            startForegroundInternal();
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                Log.w(TAG, "POST_NOTIFICATIONS missing; foreground service running without visible alert");
             }
 
-            if (checkSelfPermission(Manifest.permission.FOREGROUND_SERVICE) != PackageManager.PERMISSION_GRANTED) {
-                Log.w(TAG, "Missing foreground service permission, but service is running");
-                // Don't stop the service, just log the warning
-            }
-            
-            // Start network monitoring
-            startMonitoring();
-            
-            // Return sticky to ensure service restarts if killed
+            triggerEnforcementAsync();
             return START_STICKY;
         } catch (SecurityException e) {
-            Log.e(TAG, "SecurityException in onStartCommand - foreground service type permission likely missing or misconfigured in Manifest", e);
-            // Show a notification to inform about the error
-            try {
-                NotificationManager notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                if (notificationManager != null) {
-                    // Try to find a suitable icon with multiple fallbacks
-                    int notificationIcon;
-                    try {
-                        notificationIcon = R.drawable.ic_notification;
-                        ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
-                    } catch (Exception iconEx) {
-                        try {
-                            notificationIcon = R.drawable.ic_app_logo;
-                            ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
-                        } catch (Exception iconEx2) {
-                            try {
-                                notificationIcon = R.drawable.ic_launcher_foreground;
-                                ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
-                            } catch (Exception iconEx3) {
-                                notificationIcon = android.R.drawable.ic_dialog_alert;
-                            }
-                        }
-                    }
-                    
-                    Notification errorNotification = new NotificationCompat.Builder(this, CHANNEL_ID)
-                        .setContentTitle("Brahmastra Service Error")
-                        .setContentText("Permission issues with service - please check app settings")
-                        .setSmallIcon(notificationIcon)
-                        .setPriority(NotificationCompat.PRIORITY_HIGH)
-                        .build();
-                    notificationManager.notify(1002, errorNotification);
-                }
-            } catch (Exception notifError) {
-                Log.e(TAG, "Error showing error notification", notifError);
-            }
-            // Stop the service gracefully if we can't start foreground due to security reasons
-            stopSelf(); 
-            return START_NOT_STICKY; // Service couldn't start properly
+            Log.e(TAG, "SecurityException starting NetworkMonitorService in foreground", e);
+            stopSelf();
+            return START_NOT_STICKY;
         } catch (Exception e) {
             Log.e(TAG, "Error in onStartCommand", e);
-            // Still try to return sticky so system might restart us,
-            // but log the error. If this causes loops, investigate further.
-            return START_STICKY; 
+            stopSelf();
+            return START_NOT_STICKY;
         }
     }
-    
+
     @Nullable
     @Override
     public IBinder onBind(Intent intent) {
-        return null; // Not a bound service
+        return null;
     }
-    
+
     @Override
     public void onDestroy() {
         Log.d(TAG, "NetworkMonitorService onDestroy");
-        
-        try {
-            // Signal that the service is being destroyed
-            isDestroying.set(true);
-            isServiceRunning.set(false);
-            
-            // Stop monitoring
-            stopMonitoring();
-            
-            // Unregister receivers
+        isDestroying.set(true);
+        isServiceRunning.set(false);
+
+        cancelRetryFutures();
+
+        if (appPrefs != null) {
             try {
-                unregisterReceiver(stateChangeReceiver);
+                appPrefs.unregisterOnSharedPreferenceChangeListener(prefChangeListener);
             } catch (Exception e) {
-                Log.e(TAG, "Error unregistering receiver", e);
+                Log.w(TAG, "Error unregistering pref listener", e);
             }
-            
-            // Shutdown executor
-            if (executor != null && !executor.isShutdown()) {
-                executor.shutdownNow();
-            }
-            
-            // Wake lock release removed
-            // releaseWakeLock();
-            
-            // Remove automatic restart attempt from onDestroy
-            // Rely on START_STICKY for system restarts if needed
-            /*
-            if (!isServiceRunning.get() && getRestartCount() < MAX_RESTART_COUNT) {
-                tryRestartService();
-            }
-            */
-            
-        } catch (Exception e) {
-            Log.e(TAG, "Error in onDestroy", e);
-        } finally {
-            super.onDestroy();
         }
-    }
-    
-    /**
-     * Acquire a partial wake lock to keep service running
-     */
-    private void acquireWakeLock() {
+
         try {
-            PowerManager powerManager = (PowerManager) getSystemService(POWER_SERVICE);
-            if (powerManager != null) {
-                // Wake lock logic is kept in case needed for specific short operations later
-                wakeLock = powerManager.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "Brahmastra:NetworkMonitorWakeLock");
-                // Do not acquire persistently here
-                // wakeLock.acquire(10*60*1000L); 
-                Log.d(TAG, "Wake lock object created");
-            }
+            unregisterReceiver(stateChangeReceiver);
         } catch (Exception e) {
-            Log.e(TAG, "Error acquiring wake lock", e);
+            Log.w(TAG, "Error unregistering stateChangeReceiver", e);
         }
-    }
-    
-    /**
-     * Release wake lock
-     */
-    private void releaseWakeLock() {
-        try {
-            // Only release if wake lock is held
-            if (wakeLock != null && wakeLock.isHeld()) { 
-                wakeLock.release();
-                Log.d(TAG, "Wake lock released");
+
+        if (connectivityManager != null && wifiNetworkCallback != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(wifiNetworkCallback);
+            } catch (Exception e) {
+                Log.w(TAG, "Error unregistering NetworkCallback", e);
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Error releasing wake lock", e);
         }
-    }
-    
-    /**
-     * Initialize WifiManager and BluetoothAdapter
-     */
-    private void initializeManagers() {
-        try {
-            // Get WifiManager
-            wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            
-            // Get BluetoothAdapter using BluetoothManager (preferred way since API 18)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR2) {
-                BluetoothManager bluetoothManager = (BluetoothManager) getApplicationContext()
-                        .getSystemService(Context.BLUETOOTH_SERVICE);
-                if (bluetoothManager != null) {
-                    bluetoothAdapter = bluetoothManager.getAdapter();
-                }
-            } else {
-                // Fallback for older versions
-                bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-            }
-            
-            // Get DevicePolicyManager for additional control methods
-            devicePolicyManager = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
-            adminComponentName = new ComponentName(this, BrahmastraDeviceAdminReceiver.class);
-            
-            if (wifiManager == null) {
-                Log.e(TAG, "WifiManager is null");
-            }
-            
-            if (bluetoothAdapter == null) {
-                Log.e(TAG, "BluetoothAdapter is null");
-            }
-            
-            if (devicePolicyManager == null) {
-                Log.e(TAG, "DevicePolicyManager is null");
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error initializing managers", e);
+
+        if (executor != null && !executor.isShutdown()) {
+            executor.shutdownNow();
         }
+
+        super.onDestroy();
     }
-    
-    /**
-     * Register broadcast receivers for state changes
-     */
+
     private void registerNetworkStateReceivers() {
         try {
             IntentFilter filter = new IntentFilter();
             filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
             filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-            filter.addAction(Intent.ACTION_SCREEN_ON); // Add screen on event
-            
-            // Add more intent actions for Android 13+
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                filter.addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
-                filter.addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED);
-            }
-            
-            registerReceiver(stateChangeReceiver, filter);
-            Log.d(TAG, "Network state receivers registered");
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+
+            ContextCompat.registerReceiver(this, stateChangeReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+            Log.d(TAG, "Network state receivers registered (RECEIVER_EXPORTED)");
         } catch (Exception e) {
             Log.e(TAG, "Error registering network state receivers", e);
         }
     }
-    
-    /**
-     * Create notification channel for Android O and above
-     */
+
+    private void registerWifiNetworkCallback() {
+        try {
+            connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (connectivityManager == null) return;
+
+            NetworkRequest request = new NetworkRequest.Builder()
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .build();
+
+            wifiNetworkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(@NonNull Network network) {
+                    if (!SystemControlManager.isWifiAllowed(NetworkMonitorService.this)) {
+                        Log.w(TAG, "Wi-Fi network became available while blocked - enforcing disable");
+                        resetWifiRetry();
+                        triggerEnforcementAsync();
+                    }
+                }
+            };
+            connectivityManager.registerNetworkCallback(request, wifiNetworkCallback);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not register Wi-Fi NetworkCallback", e);
+        }
+    }
+
+    private void startForegroundInternal() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+    }
+
+    private void triggerEnforcementAsync() {
+        if (isDestroying.get() || executor == null || executor.isShutdown()) {
+            return;
+        }
+        executor.execute(this::enforceAndScheduleRetries);
+    }
+
+    private synchronized void enforceAndScheduleRetries() {
+        if (isDestroying.get() || !isServiceRunning.get()) {
+            return;
+        }
+
+        SystemControlManager.enforceCurrentPolicies(this);
+
+        boolean wifiAllowed = SystemControlManager.isWifiAllowed(this);
+        boolean wifiEnabled = SystemControlManager.isWifiEnabled(this);
+        if (SystemControlManager.shouldScheduleRetry(wifiAllowed, wifiEnabled, wifiRetryAttempt)) {
+            scheduleWifiRetry();
+        } else {
+            wifiRetryAttempt = 0;
+        }
+
+        boolean btAllowed = SystemControlManager.isBluetoothAllowed(this);
+        boolean btEnabled = SystemControlManager.isBluetoothEnabled(this);
+        if (SystemControlManager.hasBluetoothConnectPermission(this)
+                && SystemControlManager.shouldScheduleRetry(btAllowed, btEnabled, btRetryAttempt)) {
+            scheduleBluetoothRetry();
+        } else {
+            btRetryAttempt = 0;
+        }
+    }
+
+    private synchronized void scheduleWifiRetry() {
+        if (isDestroying.get() || executor == null || executor.isShutdown()) return;
+        if (wifiRetryFuture != null && !wifiRetryFuture.isDone()) return;
+
+        long delayMs = SystemControlManager.computeRetryDelayMs(wifiRetryAttempt);
+        wifiRetryAttempt++;
+        Log.d(TAG, "Scheduling bounded Wi-Fi enforcement retry #" + wifiRetryAttempt + " in " + delayMs + "ms");
+        wifiRetryFuture = executor.schedule(() -> {
+            wifiRetryFuture = null;
+            enforceAndScheduleRetries();
+        }, delayMs, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void scheduleBluetoothRetry() {
+        if (isDestroying.get() || executor == null || executor.isShutdown()) return;
+        if (btRetryFuture != null && !btRetryFuture.isDone()) return;
+
+        long delayMs = SystemControlManager.computeRetryDelayMs(btRetryAttempt);
+        btRetryAttempt++;
+        Log.d(TAG, "Scheduling bounded Bluetooth enforcement retry #" + btRetryAttempt + " in " + delayMs + "ms");
+        btRetryFuture = executor.schedule(() -> {
+            btRetryFuture = null;
+            enforceAndScheduleRetries();
+        }, delayMs, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void resetWifiRetry() {
+        wifiRetryAttempt = 0;
+        if (wifiRetryFuture != null) {
+            wifiRetryFuture.cancel(false);
+            wifiRetryFuture = null;
+        }
+    }
+
+    private synchronized void resetBluetoothRetry() {
+        btRetryAttempt = 0;
+        if (btRetryFuture != null) {
+            btRetryFuture.cancel(false);
+            btRetryFuture = null;
+        }
+    }
+
+    private synchronized void cancelRetryFutures() {
+        if (wifiRetryFuture != null) {
+            wifiRetryFuture.cancel(false);
+            wifiRetryFuture = null;
+        }
+        if (btRetryFuture != null) {
+            btRetryFuture.cancel(false);
+            btRetryFuture = null;
+        }
+    }
+
     private void createNotificationChannel() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 NotificationChannel channel = new NotificationChannel(
                         CHANNEL_ID,
                         "Network Monitor Service",
-                        NotificationManager.IMPORTANCE_LOW); // Low importance to minimize visibility
-                
+                        NotificationManager.IMPORTANCE_LOW);
                 channel.setDescription("Monitors and controls network connectivity");
                 channel.setShowBadge(false);
-                
+
                 NotificationManager notificationManager = getSystemService(NotificationManager.class);
                 if (notificationManager != null) {
                     notificationManager.createNotificationChannel(channel);
@@ -410,77 +357,23 @@ public class NetworkMonitorService extends Service {
             Log.e(TAG, "Error creating notification channel", e);
         }
     }
-    
-    /**
-     * Start as a foreground service with proper notification
-     */
-    private void startForeground() {
-        try {
-            // Build the notification
-            Notification notification = buildNotification();
-            
-            // Start as foreground service with appropriate foregroundServiceType
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Log.d(TAG, "Starting as foreground service with Android 10+ APIs");
-                startForeground(NOTIFICATION_ID, notification, 
-                              ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE | 
-                              ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-            } else {
-                Log.d(TAG, "Starting as foreground service with pre-Android 10 APIs");
-                startForeground(NOTIFICATION_ID, notification);
-            }
-        } catch (SecurityException e) {
-            Log.e(TAG, "SecurityException in startForeground - possible missing permission", e);
-            throw e; // Rethrow to be caught in onStartCommand
-        } catch (Exception e) {
-            Log.e(TAG, "Error in startForeground", e);
-            throw e; // Rethrow to be caught in onStartCommand
-        }
-    }
-    
-    /**
-     * Build the notification used for the foreground service
-     * @return The notification object
-     */
+
     private Notification buildNotification() {
-        // Ensure notification channel exists
         createNotificationChannel();
-        
         try {
-            // Create intent for notification click
-            Intent notificationIntent = new Intent(this, MainActivity.class);
-            notificationIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            Intent notificationIntent = new Intent(this, ModernLauncherActivity.class);
+            notificationIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             PendingIntent pendingIntent = PendingIntent.getActivity(
                     this, 0, notificationIntent, PendingIntent.FLAG_IMMUTABLE);
-            
-            // Get appropriate icon with multiple fallbacks
+
             int notificationIcon;
             try {
-                // First try our custom notification icon
                 notificationIcon = R.drawable.ic_notification;
-                // Verify resource exists by attempting to resolve it
                 ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
             } catch (Exception e) {
-                Log.w(TAG, "Custom notification icon not available, trying app logo", e);
-                try {
-                    // Try app logo next
-                    notificationIcon = R.drawable.ic_app_logo;
-                    ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
-                } catch (Exception e2) {
-                    Log.w(TAG, "App logo not available, trying launcher foreground", e2);
-                    try {
-                        // Try launcher foreground next
-                        notificationIcon = R.drawable.ic_launcher_foreground;
-                        ResourcesCompat.getDrawable(getResources(), notificationIcon, getTheme());
-                    } catch (Exception e3) {
-                        Log.w(TAG, "All custom icons failed, using Android system icon", e3);
-                        // Fall back to Android system icon
-                        notificationIcon = android.R.drawable.ic_lock_idle_alarm;
-                    }
-                }
+                notificationIcon = android.R.drawable.ic_lock_idle_alarm;
             }
-            
-            // Build and return the notification
+
             return new NotificationCompat.Builder(this, CHANNEL_ID)
                     .setContentTitle(getString(R.string.network_monitor_service))
                     .setContentText(getString(R.string.network_monitor_notification))
@@ -491,12 +384,9 @@ public class NetworkMonitorService extends Service {
                     .setOngoing(true)
                     .build();
         } catch (Exception e) {
-            Log.e(TAG, "Error building notification, using a basic fallback", e);
-            
-            // If there's an error, use a very basic notification as fallback
             return new NotificationCompat.Builder(this, CHANNEL_ID)
                     .setContentTitle("Brahmastra Service")
-                    .setContentText("Network monitoring active")
+                    .setContentText("Network policy active")
                     .setSmallIcon(android.R.drawable.ic_menu_manage)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -504,209 +394,4 @@ public class NetworkMonitorService extends Service {
                     .build();
         }
     }
-    
-    /**
-     * Start monitoring networks
-     */
-    private void startMonitoring() {
-        try {
-            Log.d(TAG, "Starting network monitoring (Handler loop)");
-            
-            // Immediately check once
-            checkAndDisableNetworks();
-            
-            // Schedule periodic checks via Handler
-            if (handler != null && isServiceRunning.get()) {
-                // Ensure no previous callbacks are lingering
-                handler.removeCallbacks(monitorRunnable);
-                handler.postDelayed(monitorRunnable, CHECK_INTERVAL_MS);
-            }
-            
-            // Remove the redundant Executor check
-            /*
-            if (executor != null && !executor.isShutdown()) {
-                executor.scheduleAtFixedRate(() -> {
-                    if (!isDestroying.get()) {
-                        checkAndDisableNetworks();
-                    }
-                }, 500, 1500, TimeUnit.MILLISECONDS); // 0.5 second initial delay, then every 1.5 seconds
-            }
-            */
-        } catch (Exception e) {
-            Log.e(TAG, "Error starting monitoring", e);
-        }
-    }
-    
-    /**
-     * Stop monitoring networks
-     */
-    private void stopMonitoring() {
-        try {
-            Log.d(TAG, "Stopping network monitoring");
-            
-            // Remove callbacks
-            if (handler != null) {
-                handler.removeCallbacks(monitorRunnable);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error stopping monitoring", e);
-        }
-    }
-    
-    /**
-     * Check and disable Wi-Fi and Bluetooth if enabled
-     */
-    private void checkAndDisableNetworks() {
-        try {
-            // Check and disable Wi-Fi
-            if (wifiManager != null && wifiManager.isWifiEnabled()) {
-                disableWifi();
-            }
-            
-            // Check and disable Bluetooth
-            if (bluetoothAdapter != null && bluetoothAdapter.isEnabled()) {
-                disableBluetooth();
-            }
-            
-            // Additional checks for Android 13+
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Check WiFi state via Settings for some devices where wifiManager.isWifiEnabled() might not work
-                try {
-                    int wifiState = Settings.Global.getInt(getContentResolver(), Settings.Global.WIFI_ON);
-                    if (wifiState != 0) {
-                        Log.d(TAG, "WiFi detected as ON through Settings.Global, attempting to disable");
-                        disableWifi();
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error checking WiFi state through Settings", e);
-                }
-                
-                // Check Bluetooth state via Settings
-                try {
-                    int bluetoothState = Settings.Global.getInt(getContentResolver(), Settings.Global.BLUETOOTH_ON);
-                    if (bluetoothState != 0) {
-                        Log.d(TAG, "Bluetooth detected as ON through Settings.Global, attempting to disable");
-                        disableBluetooth();
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error checking Bluetooth state through Settings", e);
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error checking/disabling networks", e);
-        }
-    }
-    
-    /**
-     * Disable WiFi using all available methods
-     */
-    private void disableWifi() {
-        try {
-            SharedPreferences appPrefs = getSharedPreferences(com.example.brahmastra.AppConfig.PREF_NAME, MODE_PRIVATE);
-            if (appPrefs.getBoolean(com.example.brahmastra.AppConfig.KEY_ALLOW_USER_WIFI, false)) {
-                return;
-            }
-
-            if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
-                BrahmastraDeviceAdminReceiver.setWifiRestricted(this, true);
-                try {
-                    devicePolicyManager.setGlobalSetting(adminComponentName, Settings.Global.WIFI_ON, "0");
-                } catch (Exception ignored) {
-                }
-            }
-
-            if (wifiManager != null) {
-                boolean disabled = wifiManager.setWifiEnabled(false);
-                if (disabled) {
-                    Log.i(TAG, "Wi-Fi silently disabled");
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error in disableWifi", e);
-        }
-    }
-    
-    /**
-     * Disable Bluetooth using all available methods
-     */
-    private void disableBluetooth() {
-        try {
-            SharedPreferences appPrefs = getSharedPreferences(com.example.brahmastra.AppConfig.PREF_NAME, MODE_PRIVATE);
-            if (appPrefs.getBoolean(com.example.brahmastra.AppConfig.KEY_ALLOW_USER_BLUETOOTH, false)) {
-                return;
-            }
-
-            if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
-                BrahmastraDeviceAdminReceiver.setBluetoothRestricted(this, true);
-                try {
-                    devicePolicyManager.setGlobalSetting(adminComponentName, Settings.Global.BLUETOOTH_ON, "0");
-                } catch (Exception ignored) {
-                }
-            }
-
-            if (bluetoothAdapter != null) {
-                boolean canControl = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
-                        || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
-                if (canControl && bluetoothAdapter.disable()) {
-                    Log.i(TAG, "Bluetooth silently disabled");
-                }
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error in disableBluetooth", e);
-        }
-    }
-    
-    /**
-     * Try to restart the service (with throttling to avoid excessive restarts)
-     */
-    private void tryRestartService() {
-        try {
-            int restartCount = incrementRestartCount();
-            
-            if (restartCount <= MAX_RESTART_COUNT) {
-                Log.d(TAG, "Attempting to restart service (attempt " + restartCount + ")");
-                
-                Intent intent = new Intent(this, NetworkMonitorService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(intent);
-                } else {
-                    startService(intent);
-                }
-            } else {
-                Log.w(TAG, "Too many restart attempts (" + restartCount + "), giving up for now");
-                // Reset count after a period of time
-                handler.postDelayed(this::resetRestartCount, 60000); // 1 minute
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error trying to restart service", e);
-        }
-    }
-    
-    /**
-     * Get the current restart count
-     */
-    private int getRestartCount() {
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        return prefs.getInt(KEY_RESTART_COUNT, 0);
-    }
-    
-    /**
-     * Increment and return the restart count
-     */
-    private int incrementRestartCount() {
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        int count = prefs.getInt(KEY_RESTART_COUNT, 0) + 1;
-        prefs.edit().putInt(KEY_RESTART_COUNT, count).apply();
-        return count;
-    }
-    
-    /**
-     * Reset the restart count
-     */
-    private void resetRestartCount() {
-        getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putInt(KEY_RESTART_COUNT, 0)
-            .apply();
-    }
-} 
+}

@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.IBinder;
@@ -49,7 +50,18 @@ public class OverlayService extends Service {
         Log.d(TAG, "OverlayService started");
         
         // Start as foreground service
-        startForeground(NOTIFICATION_ID, createNotification());
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIFICATION_ID, createNotification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(NOTIFICATION_ID, createNotification());
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to start OverlayService in foreground", e);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         
         // Check if we have overlay permission
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {

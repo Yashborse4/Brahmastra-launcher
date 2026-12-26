@@ -11,8 +11,10 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
-import com.example.brahmastra.MainActivity;
+import com.example.brahmastra.LoginActivity;
+import com.example.brahmastra.ModernLauncherActivity;
 import com.example.brahmastra.R;
+import com.example.brahmastra.utils.SessionManager;
 
 /**
  * Manages notification channels for foreground service persistence
@@ -103,9 +105,12 @@ public class NotificationChannelManager {
      * Create persistent foreground service notification
      */
     public Notification createKioskServiceNotification() {
-        Intent mainIntent = new Intent(context, MainActivity.class);
+        boolean isLoggedIn = SessionManager.getInstance(context).isLoggedIn();
+        Class<?> target = isLoggedIn ? ModernLauncherActivity.class : LoginActivity.class;
+        Intent mainIntent = new Intent(context, target);
+        mainIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
-                context, 0, mainIntent, 
+                context, 0, mainIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
         

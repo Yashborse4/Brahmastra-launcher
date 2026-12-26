@@ -4,18 +4,23 @@ import android.app.admin.DevicePolicyManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 
 import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.Locale;
 
 /**
  * Manages silent APK updates for device-owner apps
@@ -25,6 +30,7 @@ public class SilentUpdateManager {
     
     private static final String TAG = "SilentUpdateManager";
     private static final String INSTALL_ACTION = "com.example.brahmastra.INSTALL_APK";
+    private static final long MAX_APK_BYTES = 250L * 1024L * 1024L; // 250 MB safety cap
     
     private final Context context;
     private final PackageInstaller packageInstaller;
@@ -45,9 +51,17 @@ public class SilentUpdateManager {
     }
     
     /**
-     * Install APK silently (device-owner only)
+     * Install APK silently (device-owner only) after validating path, package name,
+     * and signing certificate compatibility.
      */
     public void installApkSilently(String apkFilePath, UpdateCallback callback) {
+        installApkSilently(apkFilePath, null, callback);
+    }
+
+    /**
+     * Install APK silently (device-owner only) with optional expected SHA-256 verification.
+     */
+    public void installApkSilently(String apkFilePath, String expectedSha256, UpdateCallback callback) {
         if (!isDeviceOwner()) {
             Log.w(TAG, "Silent APK installation requires device owner privileges");
             if (callback != null) {
@@ -55,86 +69,126 @@ public class SilentUpdateManager {
             }
             return;
         }
-        
+
+        if (apkFilePath == null || apkFilePath.trim().isEmpty()) {
+            if (callback != null) callback.onUpdateFailed("APK path is empty");
+            return;
+        }
+
+        PackageInstaller.Session session = null;
+        boolean committed = false;
         try {
+            File apkFile = new File(apkFilePath).getCanonicalFile();
+            if (!apkFile.exists() || !apkFile.isFile()) {
+                if (callback != null) callback.onUpdateFailed("APK file does not exist");
+                return;
+            }
+            if (!isAllowedApkDirectory(apkFile)) {
+                Log.w(TAG, "Blocked APK install outside app-private storage: " + apkFile.getPath());
+                if (callback != null) callback.onUpdateFailed("APK must reside in app-private storage");
+                return;
+            }
+            long fileLength = apkFile.length();
+            if (fileLength <= 0 || fileLength > MAX_APK_BYTES) {
+                if (callback != null) callback.onUpdateFailed("Invalid APK file size");
+                return;
+            }
+            if (expectedSha256 != null && !expectedSha256.trim().isEmpty()
+                    && !verifyFileSha256(apkFile, expectedSha256)) {
+                Log.w(TAG, "APK SHA-256 verification failed");
+                if (callback != null) callback.onUpdateFailed("APK checksum verification failed");
+                return;
+            }
+            if (!verifyApkPackageAndSignature(apkFile.getAbsolutePath())) {
+                if (callback != null) callback.onUpdateFailed("APK package or signature verification failed");
+                return;
+            }
+
             if (callback != null) {
                 callback.onUpdateStarted();
             }
-            
-            // Create installation session with no user action required
+
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                     PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            
-            // Fix crash #6: USER_ACTION_NOT_REQUIRED is API 31+ (not 30+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
                 Log.d(TAG, "Set USER_ACTION_NOT_REQUIRED for silent installation (API 31+)");
             }
-            
-            // Create session
+
             int sessionId = packageInstaller.createSession(params);
-            PackageInstaller.Session session = packageInstaller.openSession(sessionId);
-            
+            session = packageInstaller.openSession(sessionId);
             Log.d(TAG, "Created installation session: " + sessionId);
-            
-            // Stream APK data into session
-            try (InputStream inputStream = new FileInputStream(apkFilePath);
-                 OutputStream outputStream = session.openWrite("package", 0, -1)) {
-                
+
+            try (InputStream inputStream = new FileInputStream(apkFile);
+                 OutputStream outputStream = session.openWrite("package", 0, fileLength)) {
+
                 byte[] buffer = new byte[8192];
                 int bytesRead;
                 long totalBytes = 0;
-                
+
                 while ((bytesRead = inputStream.read(buffer)) != -1) {
                     outputStream.write(buffer, 0, bytesRead);
                     totalBytes += bytesRead;
-                    
-                    // Report progress (approximate)
                     if (callback != null) {
-                        int progress = (int) ((totalBytes * 100) / new java.io.File(apkFilePath).length());
-                        callback.onUpdateProgress(Math.min(progress, 90)); // Reserve 10% for installation
+                        int progress = (int) ((totalBytes * 100) / fileLength);
+                        callback.onUpdateProgress(Math.min(progress, 90));
                     }
                 }
-                
                 session.fsync(outputStream);
                 Log.d(TAG, "APK data streamed successfully: " + totalBytes + " bytes");
-                
             } catch (IOException e) {
-                session.abandon();
                 Log.e(TAG, "Error streaming APK data", e);
                 if (callback != null) {
                     callback.onUpdateFailed("Failed to read APK file: " + e.getMessage());
                 }
                 return;
             }
-            
-            // Create install status receiver intent
+
             Intent installIntent = new Intent(INSTALL_ACTION);
             installIntent.setPackage(context.getPackageName());
-            
+
             IntentSender statusReceiver = android.app.PendingIntent.getBroadcast(
                     context, sessionId, installIntent,
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | 
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT |
                     android.app.PendingIntent.FLAG_MUTABLE).getIntentSender();
-            
-            // Commit the session
+
             session.commit(statusReceiver);
-            session.close();
-            
+            committed = true;
             Log.i(TAG, "Installation session committed for silent update");
-            
+
         } catch (Exception e) {
             Log.e(TAG, "Silent APK installation failed", e);
             if (callback != null) {
                 callback.onUpdateFailed("Installation failed: " + e.getMessage());
             }
+        } finally {
+            if (session != null) {
+                if (!committed) {
+                    try {
+                        session.abandon();
+                    } catch (Exception ignored) {
+                    }
+                }
+                try {
+                    session.close();
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
-    
+
     /**
-     * Install APK from URI (content:// or file://)
+     * Install APK from URI (content:// or file://) by staging into app-private cache,
+     * verifying checksum/signature, and delegating to {@link #installApkSilently}.
      */
     public void installApkFromUri(Uri apkUri, UpdateCallback callback) {
+        installApkFromUri(apkUri, null, callback);
+    }
+
+    /**
+     * Install APK from URI with optional expected SHA-256 verification.
+     */
+    public void installApkFromUri(Uri apkUri, String expectedSha256, UpdateCallback callback) {
         if (!isDeviceOwner()) {
             Log.w(TAG, "Silent APK installation requires device owner privileges");
             if (callback != null) {
@@ -142,76 +196,122 @@ public class SilentUpdateManager {
             }
             return;
         }
-        
-        try {
-            if (callback != null) {
-                callback.onUpdateStarted();
-            }
-            
-            // Create installation session
-            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
-                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-            }
-            
-            int sessionId = packageInstaller.createSession(params);
-            PackageInstaller.Session session = packageInstaller.openSession(sessionId);
-            
-            // Stream from URI
-            try (InputStream inputStream = context.getContentResolver().openInputStream(apkUri);
-                 OutputStream outputStream = session.openWrite("package", 0, -1)) {
-                
-                if (inputStream == null) {
-                    throw new IOException("Cannot open APK URI: " + apkUri);
-                }
-                
-                byte[] buffer = new byte[8192];
-                int bytesRead;
-                long totalBytes = 0;
-                
-                while ((bytesRead = inputStream.read(buffer)) != -1) {
-                    outputStream.write(buffer, 0, bytesRead);
-                    totalBytes += bytesRead;
-                    
-                    if (callback != null && totalBytes % (64 * 1024) == 0) { // Report every 64KB
-                        callback.onUpdateProgress(50); // Approximate progress
-                    }
-                }
-                
-                session.fsync(outputStream);
-                Log.d(TAG, "APK URI data streamed successfully: " + totalBytes + " bytes");
-                
-            } catch (IOException e) {
-                session.abandon();
-                Log.e(TAG, "Error streaming APK from URI", e);
-                if (callback != null) {
-                    callback.onUpdateFailed("Failed to read APK from URI: " + e.getMessage());
-                }
+        if (apkUri == null) {
+            if (callback != null) callback.onUpdateFailed("APK URI is null");
+            return;
+        }
+
+        File stagedApk = new File(context.getCacheDir(), "staged_update_" + System.currentTimeMillis() + ".apk");
+        try (InputStream inputStream = context.getContentResolver().openInputStream(apkUri);
+             OutputStream outputStream = new java.io.FileOutputStream(stagedApk)) {
+            if (inputStream == null) {
+                if (callback != null) callback.onUpdateFailed("Cannot open APK URI");
                 return;
             }
-            
-            // Create install status receiver intent
-            Intent installIntent = new Intent(INSTALL_ACTION);
-            installIntent.setPackage(context.getPackageName());
-            
-            IntentSender statusReceiver = android.app.PendingIntent.getBroadcast(
-                    context, sessionId, installIntent,
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT | 
-                    android.app.PendingIntent.FLAG_MUTABLE).getIntentSender();
-            
-            // Commit session
-            session.commit(statusReceiver);
-            session.close();
-            
-            Log.i(TAG, "Installation session committed for URI-based update");
-            
+            byte[] buffer = new byte[8192];
+            int bytesRead;
+            long totalBytes = 0;
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                totalBytes += bytesRead;
+                if (totalBytes > MAX_APK_BYTES) {
+                    if (callback != null) callback.onUpdateFailed("APK exceeds maximum allowed size");
+                    return;
+                }
+                outputStream.write(buffer, 0, bytesRead);
+            }
+            installApkSilently(stagedApk.getAbsolutePath(), expectedSha256, callback);
         } catch (Exception e) {
             Log.e(TAG, "Silent APK installation from URI failed", e);
             if (callback != null) {
                 callback.onUpdateFailed("Installation failed: " + e.getMessage());
             }
+        } finally {
+            if (stagedApk.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                stagedApk.delete();
+            }
+        }
+    }
+
+    private boolean isAllowedApkDirectory(File canonicalApk) throws IOException {
+        File[] allowedRoots = {
+                context.getFilesDir(),
+                context.getCacheDir(),
+                context.getExternalFilesDir(null)
+        };
+        String apkPath = canonicalApk.getPath();
+        for (File root : allowedRoots) {
+            if (root != null) {
+                String rootPath = root.getCanonicalPath() + File.separator;
+                if (apkPath.startsWith(rootPath)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean verifyFileSha256(File file, String expectedHex) {
+        try (InputStream in = new FileInputStream(file)) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                md.update(buffer, 0, read);
+            }
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format(Locale.ROOT, "%02x", b));
+            }
+            return MessageDigest.isEqual(
+                    sb.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                    expectedHex.trim().toLowerCase(Locale.ROOT).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } catch (Exception e) {
+            Log.w(TAG, "SHA-256 computation failed", e);
+            return false;
+        }
+    }
+
+    private boolean verifyApkPackageAndSignature(String apkPath) {
+        try {
+            PackageManager pm = context.getPackageManager();
+            int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+            PackageInfo archiveInfo = pm.getPackageArchiveInfo(apkPath, flags);
+            if (archiveInfo == null || archiveInfo.packageName == null) {
+                Log.w(TAG, "Unable to parse APK archive metadata");
+                return false;
+            }
+            // If updating an already-installed package, require matching signing certificate
+            PackageInfo installedInfo;
+            try {
+                installedInfo = pm.getPackageInfo(archiveInfo.packageName, flags);
+            } catch (PackageManager.NameNotFoundException e) {
+                // New package install: require at least one valid signing certificate
+                return archiveInfo.signingInfo != null
+                        && archiveInfo.signingInfo.getApkContentsSigners() != null
+                        && archiveInfo.signingInfo.getApkContentsSigners().length > 0;
+            }
+            if (archiveInfo.signingInfo == null || installedInfo.signingInfo == null) {
+                return false;
+            }
+            Signature[] archiveSigs = archiveInfo.signingInfo.getApkContentsSigners();
+            Signature[] installedSigs = installedInfo.signingInfo.getApkContentsSigners();
+            if (archiveSigs == null || installedSigs == null || archiveSigs.length == 0) {
+                return false;
+            }
+            for (Signature installedSig : installedSigs) {
+                for (Signature archiveSig : archiveSigs) {
+                    if (installedSig.equals(archiveSig)) {
+                        return true;
+                    }
+                }
+            }
+            Log.w(TAG, "APK signing certificate does not match installed package: " + archiveInfo.packageName);
+            return false;
+        } catch (Exception e) {
+            Log.w(TAG, "APK signature verification error", e);
+            return false;
         }
     }
     

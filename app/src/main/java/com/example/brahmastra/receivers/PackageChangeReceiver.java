@@ -8,6 +8,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import com.example.brahmastra.AppConfig;
+import com.example.brahmastra.utils.IconCache;
+
 /**
  * BroadcastReceiver that listens for package installation, removal, and update events
  * to keep the app launcher synchronized with system changes
@@ -81,6 +84,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void handlePackageAdded(Context context, String packageName, Intent intent) {
         if (packageName == null) return;
+        IconCache.removeIcon(packageName);
         
         boolean isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
         
@@ -103,6 +107,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void handlePackageRemoved(Context context, String packageName, Intent intent) {
         if (packageName == null) return;
+        IconCache.removeIcon(packageName);
         
         boolean isReplacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false);
         
@@ -125,6 +130,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void handlePackageUpdated(Context context, String packageName, Intent intent) {
         if (packageName == null) return;
+        IconCache.removeIcon(packageName);
         
         Log.d(TAG, "Package updated: " + packageName);
         
@@ -139,6 +145,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void handlePackageFullyRemoved(Context context, String packageName, Intent intent) {
         if (packageName == null) return;
+        IconCache.removeIcon(packageName);
         
         Log.d(TAG, "Package fully removed: " + packageName);
         
@@ -156,6 +163,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void handlePackageDataCleared(Context context, String packageName, Intent intent) {
         if (packageName == null) return;
+        IconCache.removeIcon(packageName);
         
         Log.d(TAG, "Package data cleared: " + packageName);
         
@@ -175,6 +183,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
         
         if (packages != null) {
             for (String packageName : packages) {
+                IconCache.removeIcon(packageName);
                 Log.d(TAG, "External app available: " + packageName);
                 broadcastAppChange(context, "EXTERNAL_APP_AVAILABLE", packageName);
             }
@@ -194,6 +203,7 @@ public class PackageChangeReceiver extends BroadcastReceiver {
         
         if (packages != null) {
             for (String packageName : packages) {
+                IconCache.removeIcon(packageName);
                 Log.d(TAG, "External app unavailable: " + packageName);
                 broadcastAppChange(context, "EXTERNAL_APP_UNAVAILABLE", packageName);
             }
@@ -218,12 +228,13 @@ public class PackageChangeReceiver extends BroadcastReceiver {
             if (monitoredApp.equals(packageName)) {
                 Log.i(TAG, "Monitored app " + (isInstalled ? "installed" : "removed") + ": " + packageName);
                 
-                // Send specific broadcast for monitored apps
+                // Send specific package-scoped broadcast for monitored apps
                 Intent broadcastIntent = new Intent("com.example.brahmastra.MONITORED_APP_CHANGED");
+                broadcastIntent.setPackage(context.getPackageName());
                 broadcastIntent.putExtra("package_name", packageName);
                 broadcastIntent.putExtra("is_installed", isInstalled);
                 broadcastIntent.putExtra("timestamp", System.currentTimeMillis());
-                
+
                 context.sendBroadcast(broadcastIntent);
                 break;
             }
@@ -236,7 +247,8 @@ public class PackageChangeReceiver extends BroadcastReceiver {
     private void refreshLauncherAppList(Context context) {
         // Delay to ensure package manager has updated
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            Intent refreshIntent = new Intent("com.example.brahmastra.REFRESH_APP_LIST");
+            Intent refreshIntent = new Intent(AppConfig.ACTION_REFRESH_APP_LIST);
+            refreshIntent.setPackage(context.getPackageName());
             refreshIntent.putExtra("timestamp", System.currentTimeMillis());
             context.sendBroadcast(refreshIntent);
             
@@ -249,7 +261,8 @@ public class PackageChangeReceiver extends BroadcastReceiver {
      */
     private void broadcastAppChange(Context context, String changeType, String packageName) {
         try {
-            Intent broadcastIntent = new Intent("com.example.brahmastra.APP_CHANGED");
+            Intent broadcastIntent = new Intent(AppConfig.ACTION_APP_CHANGED);
+            broadcastIntent.setPackage(context.getPackageName());
             broadcastIntent.putExtra("change_type", changeType);
             broadcastIntent.putExtra("package_name", packageName);
             broadcastIntent.putExtra("timestamp", System.currentTimeMillis());

@@ -8,8 +8,8 @@ import android.util.Log;
 import com.example.brahmastra.LoginActivity;
 
 /**
- * SessionManager handles user session lifecycle including login state, 
- * session timeout, and automatic logout after 4 hours of inactivity.
+ * SessionManager handles user session lifecycle including login state,
+ * session timeout, and automatic logout after 30 minutes of inactivity.
  */
 public class SessionManager {
     
@@ -24,11 +24,13 @@ public class SessionManager {
     private static final String KEY_LAST_ACTIVITY_TIMESTAMP = "last_activity_timestamp";
     
     // Session timeout constants
-    private static final long SESSION_TIMEOUT_MS = 4 * 60 * 60 * 1000L; // 4 hours in milliseconds
-    private static final long ACTIVITY_UPDATE_THRESHOLD_MS = 5 * 60 * 1000L; // Update activity every 5 minutes
-    
+    private static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000L; // 30 minutes of inactivity
+    private static final long ACTIVITY_UPDATE_THRESHOLD_MS = 15_000L; // Throttle activity writes to 15s
+
     private Context context;
     private SharedPreferences prefs;
+    private volatile long lastWrittenActivityMs = 0L;
+    private volatile boolean logoutInProgress = false;
     
     // Singleton instance
     private static SessionManager instance;
@@ -66,6 +68,8 @@ public class SessionManager {
             editor.putLong(KEY_LOGIN_TIMESTAMP, currentTime);
             editor.putLong(KEY_LAST_ACTIVITY_TIMESTAMP, currentTime);
             editor.apply();
+            lastWrittenActivityMs = currentTime;
+            logoutInProgress = false;
             
             Log.i(TAG, "Session created for user: " + employeeName + " (Admin: " + isAdmin + ")");
             Log.d(TAG, "Session will expire at: " + new java.util.Date(currentTime + SESSION_TIMEOUT_MS));
@@ -135,23 +139,58 @@ public class SessionManager {
     }
     
     /**
-     * Update the last activity timestamp to extend the session
+     * Update the last activity timestamp to extend the session.
+     * Throttled with an in-memory timestamp so continuous usage does not hammer SharedPreferences.
      */
     public void updateLastActivity() {
         try {
+            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) {
+                return;
+            }
             long currentTime = System.currentTimeMillis();
-            long lastActivityTime = prefs.getLong(KEY_LAST_ACTIVITY_TIMESTAMP, 0);
-            
+            long lastActivityTime = lastWrittenActivityMs;
+            if (lastActivityTime == 0L) {
+                lastActivityTime = prefs.getLong(KEY_LAST_ACTIVITY_TIMESTAMP, 0L);
+                lastWrittenActivityMs = lastActivityTime;
+            }
+
             // Only update if enough time has passed to avoid excessive writes
-            if (currentTime - lastActivityTime > ACTIVITY_UPDATE_THRESHOLD_MS) {
+            if (currentTime - lastActivityTime >= ACTIVITY_UPDATE_THRESHOLD_MS) {
+                lastWrittenActivityMs = currentTime;
                 SharedPreferences.Editor editor = prefs.edit();
                 editor.putLong(KEY_LAST_ACTIVITY_TIMESTAMP, currentTime);
                 editor.apply();
-                
+
                 Log.d(TAG, "Last activity timestamp updated");
             }
         } catch (Exception e) {
             Log.e(TAG, "Error updating last activity", e);
+        }
+    }
+
+    /**
+     * Non-mutating helper for timer scheduling. Does not update activity or clear session.
+     *
+     * @return Remaining session time in milliseconds, or 0 if not logged in or expired
+     */
+    public long getRemainingSessionTimeMs() {
+        try {
+            if (!prefs.getBoolean(KEY_IS_LOGGED_IN, false)) {
+                return 0L;
+            }
+            long loginTimestamp = prefs.getLong(KEY_LOGIN_TIMESTAMP, 0L);
+            long lastActivityTimestamp = Math.max(
+                    prefs.getLong(KEY_LAST_ACTIVITY_TIMESTAMP, 0L),
+                    lastWrittenActivityMs
+            );
+            if (loginTimestamp == 0L || lastActivityTimestamp == 0L) {
+                return 0L;
+            }
+            long remaining = SESSION_TIMEOUT_MS - (System.currentTimeMillis() - lastActivityTimestamp);
+            return Math.max(0L, remaining);
+        } catch (Exception e) {
+            Log.e(TAG, "Error calculating remaining session time (non-mutating)", e);
+            return 0L;
         }
     }
     
@@ -213,6 +252,7 @@ public class SessionManager {
             editor.remove(KEY_LOGIN_TIMESTAMP);
             editor.remove(KEY_LAST_ACTIVITY_TIMESTAMP);
             editor.apply();
+            lastWrittenActivityMs = 0L;
             
             Log.i(TAG, "Session cleared");
         } catch (Exception e) {
@@ -221,24 +261,31 @@ public class SessionManager {
     }
     
     /**
-     * Force logout the user and redirect to login screen
+     * Force logout the user and redirect to login screen.
+     * Guards against duplicate concurrent logout redirects.
      * @param currentContext Current activity context
      */
-    public void forceLogout(Context currentContext) {
+    public synchronized void forceLogout(Context currentContext) {
+        if (logoutInProgress) {
+            Log.d(TAG, "forceLogout skipped: logout already in progress");
+            return;
+        }
+        logoutInProgress = true;
         try {
             Log.i(TAG, "Forcing logout due to session expiration");
-            
+
             // Clear session data
             clearSession();
-            
+
             // Create intent to return to login screen
             Intent loginIntent = new Intent(currentContext, LoginActivity.class);
             loginIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             loginIntent.putExtra("should_logout", true);
             loginIntent.putExtra("session_expired", true);
-            
+
             currentContext.startActivity(loginIntent);
         } catch (Exception e) {
+            logoutInProgress = false;
             Log.e(TAG, "Error forcing logout", e);
         }
     }

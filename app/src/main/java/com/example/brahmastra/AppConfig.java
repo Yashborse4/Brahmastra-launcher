@@ -1,5 +1,15 @@
 package com.example.brahmastra;
 
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 /**
  * Centralized application configuration
  * Eliminates code duplication and prevents configuration drift between files
@@ -39,13 +49,35 @@ public class AppConfig {
             
             // Clock packages (various OEMs)
             "com.google.android.deskclock",
-            "com.android.alarmclock"
+            "com.android.alarmclock",
+
+            // Camera packages (stock & OEMs)
+            "com.android.camera",
+            "com.android.camera2",
+            "com.google.android.GoogleCamera",
+            "com.sec.android.app.camera",
+            "com.oneplus.camera",
+            "com.oplus.camera",
+            "com.coloros.camera",
+            "com.miui.camera",
+            "com.vivo.camera",
+            "com.motorola.camera3",
+
+            // Gallery / Photos packages (stock & OEMs)
+            "com.android.gallery3d",
+            "com.google.android.apps.photos",
+            "com.sec.android.gallery3d",
+            "com.oneplus.gallery",
+            "com.coloros.gallery3d",
+            "com.miui.gallery",
+            "com.vivo.gallery"
     };
     
     /**
      * Session configuration
      */
     public static final String PREF_NAME = "BrahmastraPrefs";
+    public static final String PREFS_NAME = PREF_NAME;
     public static final String KEY_IS_LOGGED_IN = "isLoggedIn";
     public static final String KEY_IS_ADMIN = "isAdmin";
     public static final String KEY_EMPLOYEE_NAME = "employeeName";
@@ -91,11 +123,10 @@ public class AppConfig {
     public static final String DB_SUBDIR = "AeroPara";
     
     /**
-     * Admin credentials
-     * TODO: Move to encrypted storage or server-side authentication
+     * Admin username identifier. The password is never hardcoded in the APK;
+     * it is set on first-time Admin login and stored as a Keystore-sealed PBKDF2 hash.
      */
     public static final String ADMIN_USERNAME = "14428";
-    public static final String ADMIN_PASSWORD = "14428";
     
     /**
      * Request codes
@@ -109,6 +140,8 @@ public class AppConfig {
      * Intent actions
      */
     public static final String ACTION_INSTALL_APK = "com.example.brahmastra.INSTALL_APK";
+    public static final String ACTION_REFRESH_APP_LIST = "com.example.brahmastra.REFRESH_APP_LIST";
+    public static final String ACTION_APP_CHANGED = "com.example.brahmastra.APP_CHANGED";
     
     /**
      * Session timeout (in milliseconds)
@@ -142,6 +175,21 @@ public class AppConfig {
     public static final String CHANNEL_ID_KIOSK = "kiosk_persistence_channel";
     
     /**
+     * Returns true if the given package name corresponds to Android or OEM Settings.
+     */
+    public static boolean isSettingsPackage(String packageName) {
+        if (packageName == null) {
+            return false;
+        }
+        return "com.android.settings".equals(packageName)
+                || "com.samsung.android.settings".equals(packageName)
+                || "com.coloros.settings".equals(packageName)
+                || "com.oplus.settings".equals(packageName)
+                || "com.miui.settings".equals(packageName)
+                || "com.vivo.settings".equals(packageName);
+    }
+
+    /**
      * Check if a package is allowed to be launched
      */
     public static boolean isPackageAllowed(String packageName) {
@@ -160,6 +208,115 @@ public class AppConfig {
      */
     public static int getAllowedPackageCount() {
         return ALLOWED_PACKAGES.length;
+    }
+
+    /**
+     * Returns true if admin enabled "Show All Installed Apps" mode.
+     */
+    public static boolean isShowAllAppsEnabled(Context context) {
+        if (context == null) {
+            return false;
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(KEY_SHOW_ALL_APPS, false);
+    }
+
+    /**
+     * Returns the effective set of allowed packages from SharedPreferences,
+     * falling back to {@link #ALLOWED_PACKAGES} when no custom whitelist is saved.
+     */
+    public static Set<String> getEffectiveAllowedPackages(Context context) {
+        if (context == null) {
+            return new HashSet<>(Arrays.asList(ALLOWED_PACKAGES));
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        Set<String> customWhitelist = prefs.getStringSet(KEY_WHITELISTED_APPS, null);
+        if (customWhitelist != null) {
+            return new HashSet<>(customWhitelist);
+        }
+        String csv = prefs.getString("whitelisted_apps_csv", null);
+        if (csv != null) {
+            Set<String> parsed = new HashSet<>();
+            for (String token : csv.split(",")) {
+                String trimmed = token.trim();
+                if (!trimmed.isEmpty()) {
+                    parsed.add(trimmed);
+                }
+            }
+            return parsed;
+        }
+        return new HashSet<>(Arrays.asList(ALLOWED_PACKAGES));
+    }
+
+    /**
+     * Checks whether a package is allowed under the current admin whitelist configuration.
+     */
+    public static boolean isAppAllowed(Context context, String packageName) {
+        if (packageName == null || packageName.trim().isEmpty()) {
+            return false;
+        }
+        if (context == null) {
+            return isPackageAllowed(packageName);
+        }
+        if (packageName.equals(context.getPackageName())) {
+            return true;
+        }
+        if (isShowAllAppsEnabled(context)) {
+            return true;
+        }
+        return getEffectiveAllowedPackages(context).contains(packageName);
+    }
+
+    /**
+     * Returns a deterministic signature string for the current whitelist configuration.
+     */
+    public static String getAppConfigSignature(Context context) {
+        if (context == null) {
+            return "false|default";
+        }
+        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        boolean showAll = prefs.getBoolean(KEY_SHOW_ALL_APPS, false);
+        Set<String> custom = prefs.getStringSet(KEY_WHITELISTED_APPS, null);
+        if (custom == null) {
+            return showAll + "|default";
+        }
+        List<String> sorted = new ArrayList<>(custom);
+        Collections.sort(sorted);
+        StringBuilder sb = new StringBuilder();
+        sb.append(showAll).append('|');
+        for (int i = 0; i < sorted.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(sorted.get(i));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Resolves friendly display labels for organization and utility apps.
+     */
+    public static String resolveCustomAppLabel(String packageName, String fallbackLabel) {
+        if (packageName == null) {
+            return fallbackLabel != null ? fallbackLabel : "";
+        }
+        switch (packageName) {
+            case "com.fighterchecks":
+            case "com.anudarshan":
+                return "Anudarshan";
+            case "com.loomswire":
+                return "LoomsWire";
+            case "com.su30":
+                return "SU30";
+            case "com.sec.android.app.popupcalculator":
+                return "Calculator";
+            case "com.sec.android.app.clockpackage":
+                return "Clock";
+            case "com.petrol":
+                return "Petrol";
+            case "com.podocument":
+                return "PO Documents";
+            default:
+                return fallbackLabel != null ? fallbackLabel : packageName;
+        }
     }
     
     // Private constructor to prevent instantiation

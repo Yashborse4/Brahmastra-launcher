@@ -28,8 +28,9 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
     private static final String PREF_KIOSK_LOCKDOWN_APPLIED = "kiosk_lockdown_applied";
     private static final String PREF_SETTINGS_APP_HIDDEN = "settings_app_hidden";
     private static final String PREF_NETWORK_ENFORCEMENT_ENABLED = "network_enforcement_enabled";
+    private static final String PREF_KIOSK_EXITED_BY_ADMIN = "kiosk_exited_by_admin";
     private static final String PREF_LAST_POLICY_VERSION = "last_policy_version";
-    private static final int CURRENT_POLICY_VERSION = 4; // Increment when policies change
+    private static final int CURRENT_POLICY_VERSION = 5; // Increment when policies change
     
     // System app package names
     private static final String SETTINGS_PACKAGE = "com.android.settings";
@@ -45,36 +46,32 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
         Log.d(TAG, "Device admin enabled for Brahmastra");
         
         // 🔒 Apply device owner policies if we are the device owner (with caching)
+        setKioskActiveState(context, true);
         DevicePolicyManager dpm = getDevicePolicyManager(context);
         ComponentName admin = getAdminComponent(context);
-        
+
         if (dpm != null && dpm.isDeviceOwnerApp(context.getPackageName())) {
             SharedPreferences prefs = getDeviceAdminPrefs(context);
             boolean policiesApplied = prefs.getBoolean(PREF_OWNER_POLICIES_APPLIED, false);
             int lastPolicyVersion = prefs.getInt(PREF_LAST_POLICY_VERSION, 0);
-            
+
             // Apply policies if never applied before or policy version changed
             if (!policiesApplied || lastPolicyVersion < CURRENT_POLICY_VERSION) {
                 Log.i(TAG, "Device owner detected - applying/updating owner-only policies (v" + CURRENT_POLICY_VERSION + ")");
-                
-                // Apply comprehensive kiosk lockdown (includes all policies)
-                boolean success = applyComprehensiveKioskLockdown(context);
-                
-                if (!success) {
-                    // Fallback to basic policies if comprehensive lockdown fails
-                    Log.w(TAG, "Comprehensive lockdown failed, applying basic policies");
-                    applyDeviceOwnerPolicies(context, dpm, admin);
-                }
-                
-                // Cache that policies have been applied
+
+                applyDeviceOwnerPolicies(context, dpm, admin);
+                applyComprehensiveKioskLockdown(context);
+
                 prefs.edit()
                     .putBoolean(PREF_OWNER_POLICIES_APPLIED, true)
                     .putInt(PREF_LAST_POLICY_VERSION, CURRENT_POLICY_VERSION)
                     .apply();
-                    
+
                 Log.i(TAG, "Device owner policies applied and cached successfully");
             } else {
-                Log.d(TAG, "Device owner policies already applied (v" + lastPolicyVersion + "), skipping");
+                syncLockTaskPackages(context);
+                com.example.brahmastra.managers.SystemControlManager.enforceCurrentPolicies(context);
+                Log.d(TAG, "Device owner policies already applied (v" + lastPolicyVersion + "), synced lock task & radios");
                 Toast.makeText(context, "Brahmastra Kiosk Mode Ready", Toast.LENGTH_SHORT).show();
             }
         } else {
@@ -220,10 +217,14 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
     private static void applyRestriction(DevicePolicyManager dpm, ComponentName admin,
                                          String restriction, boolean restricted) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            if (restricted) {
-                dpm.addUserRestriction(admin, restriction);
-            } else {
-                dpm.clearUserRestriction(admin, restriction);
+            try {
+                if (restricted) {
+                    dpm.addUserRestriction(admin, restriction);
+                } else {
+                    dpm.clearUserRestriction(admin, restriction);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to apply restriction " + restriction + " (" + restricted + "): " + e.getMessage());
             }
         }
     }
@@ -336,28 +337,37 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
     }
     
     /**
-     * Remove kiosk mode policies (restore normal operation)
+     * Remove kiosk mode policies (restore normal operation on authenticated Admin exit)
      */
     public static boolean removeKioskPolicies(Context context) {
+        setKioskActiveState(context, false);
         DevicePolicyManager dpm = getDevicePolicyManager(context);
         ComponentName admin = getAdminComponent(context);
-        
+
         if (dpm == null || !isAdminActive(context)) {
-            Log.w(TAG, "Cannot remove kiosk policies - admin not active");
-            return false;
+            Log.w(TAG, "Device admin not active - cleared software kiosk state");
+            return true;
         }
-        
+
         try {
             // Re-enable status bar
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                dpm.setStatusBarDisabled(admin, false);
+                try {
+                    dpm.setStatusBarDisabled(admin, false);
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not re-enable status bar: " + e.getMessage());
+                }
             }
-            
+
             // Re-enable keyguard
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                dpm.setKeyguardDisabled(admin, false);
+                try {
+                    dpm.setKeyguardDisabled(admin, false);
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not re-enable keyguard: " + e.getMessage());
+                }
             }
-            
+
             // Re-enable safe mode
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 try {
@@ -368,13 +378,102 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
                     Log.w(TAG, "Could not re-enable safe mode: " + e.getMessage());
                 }
             }
-            
+
+            if (dpm.isDeviceOwnerApp(context.getPackageName())) {
+                try {
+                    dpm.setLockTaskPackages(admin, new String[0]);
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not clear LockTask packages: " + e.getMessage());
+                }
+                try {
+                    dpm.clearPackagePersistentPreferredActivities(admin, context.getPackageName());
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not clear persistent HOME activity: " + e.getMessage());
+                }
+                try {
+                    dpm.setUninstallBlocked(admin, context.getPackageName(), false);
+                } catch (Exception e) {
+                    Log.w(TAG, "Could not unblock uninstall: " + e.getMessage());
+                }
+                showSettingsApp(context);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_UNINSTALL_APPS, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_APPS_CONTROL, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_SAFE_BOOT, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_FACTORY_RESET, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_ADD_USER, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_DEBUGGING_FEATURES, false);
+                applyRestriction(dpm, admin, android.os.UserManager.DISALLOW_USB_FILE_TRANSFER, false);
+                setWifiRestricted(context, false);
+                setBluetoothRestricted(context, false);
+                restoreStatusBarKnox(context);
+            }
+
+            getDeviceAdminPrefs(context).edit()
+                    .putBoolean(PREF_KIOSK_LOCKDOWN_APPLIED, false)
+                    .putBoolean(PREF_STATUS_BAR_DISABLED, false)
+                    .apply();
+
             Log.i(TAG, "Kiosk policies removed successfully");
             return true;
-            
+
         } catch (Exception e) {
             Log.e(TAG, "Error removing kiosk policies", e);
             return false;
+        }
+    }
+
+    /**
+     * Synchronizes OS LockTask allowed packages and features with admin whitelist settings.
+     */
+    public static void syncLockTaskPackages(Context context) {
+        if (context == null) {
+            return;
+        }
+        DevicePolicyManager dpm = getDevicePolicyManager(context);
+        ComponentName admin = getAdminComponent(context);
+        if (dpm == null || !dpm.isDeviceOwnerApp(context.getPackageName())) {
+            return;
+        }
+        try {
+            java.util.LinkedHashSet<String> lockTaskList = new java.util.LinkedHashSet<>();
+            lockTaskList.add(context.getPackageName());
+
+            SharedPreferences appPrefs = context.getSharedPreferences(
+                    com.example.brahmastra.AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+            boolean showAllApps = appPrefs.getBoolean(com.example.brahmastra.AppConfig.KEY_SHOW_ALL_APPS, false);
+            boolean allowUserSettings = appPrefs.getBoolean(com.example.brahmastra.AppConfig.KEY_ALLOW_USER_SETTINGS, false);
+            if (showAllApps) {
+                Intent mainIntent = new Intent(Intent.ACTION_MAIN);
+                mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                java.util.List<android.content.pm.ResolveInfo> resolved =
+                        context.getPackageManager().queryIntentActivities(mainIntent, 0);
+                if (resolved != null) {
+                    for (android.content.pm.ResolveInfo ri : resolved) {
+                        if (ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                            lockTaskList.add(ri.activityInfo.packageName);
+                        }
+                    }
+                }
+            } else {
+                java.util.Set<String> customWhitelist = appPrefs.getStringSet(
+                        com.example.brahmastra.AppConfig.KEY_WHITELISTED_APPS, null);
+                if (customWhitelist != null) {
+                    lockTaskList.addAll(customWhitelist);
+                } else {
+                    java.util.Collections.addAll(lockTaskList, com.example.brahmastra.AppConfig.ALLOWED_PACKAGES);
+                }
+            }
+            if (!allowUserSettings) {
+                lockTaskList.remove(SETTINGS_PACKAGE);
+            }
+
+            dpm.setLockTaskPackages(admin, lockTaskList.toArray(new String[0]));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE);
+            }
+            Log.i(TAG, "Synchronized LockTask packages (" + lockTaskList.size() + " packages)");
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to sync LockTask packages: " + e.getMessage());
         }
     }
     
@@ -417,14 +516,11 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
                     dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_ADD_USER);
                     dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_DEBUGGING_FEATURES);
                     dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_USB_FILE_TRANSFER);
-                    setWifiRestricted(context, true);
-                    setBluetoothRestricted(context, true);
+                    setWifiRestricted(context, !com.example.brahmastra.managers.SystemControlManager.isWifiAllowed(context));
+                    setBluetoothRestricted(context, !com.example.brahmastra.managers.SystemControlManager.isBluetoothAllowed(context));
 
                     // Whitelist launcher & allowed apps for OS-level Lock Task mode
-                    java.util.List<String> lockTaskList = new java.util.ArrayList<>();
-                    lockTaskList.add(context.getPackageName());
-                    java.util.Collections.addAll(lockTaskList, com.example.brahmastra.AppConfig.ALLOWED_PACKAGES);
-                    dpm.setLockTaskPackages(admin, lockTaskList.toArray(new String[0]));
+                    syncLockTaskPackages(context);
 
                     // Enable Factory Reset Protection (Android 11+ / API 30+)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -487,30 +583,15 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
      */
     private static void disableSafeModeEnhanced(Context context, DevicePolicyManager dpm, ComponentName admin) {
         SharedPreferences prefs = getDeviceAdminPrefs(context);
-        
-        try {
-            // Standard Android safe mode disable (API 21+ via reflection, native API 34+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                try {
-                    // Try reflection for older APIs, native method for API 34+
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        // Native method available in API 34+
-                        dpm.getClass().getMethod("setSafeModeDisabled", ComponentName.class, boolean.class)
-                            .invoke(dpm, admin, true);
-                    } else {
-                        // Use reflection for older APIs
-                        dpm.getClass().getMethod("setSafeModeDisabled", ComponentName.class, boolean.class)
-                            .invoke(dpm, admin, true);
-                    }
-                    Log.d(TAG, "Safe mode disabled (API " + Build.VERSION.SDK_INT + ")");
-                    prefs.edit().putBoolean(PREF_SAFE_MODE_DISABLED, true).apply();
-                } catch (Exception e) {
-                    Log.w(TAG, "Standard safe mode disable not available: " + e.getMessage());
-                }
+
+        if (dpm != null && dpm.isDeviceOwnerApp(context.getPackageName())) {
+            try {
+                dpm.addUserRestriction(admin, android.os.UserManager.DISALLOW_SAFE_BOOT);
+                prefs.edit().putBoolean(PREF_SAFE_MODE_DISABLED, true).apply();
+                Log.d(TAG, "Safe mode disabled via UserManager.DISALLOW_SAFE_BOOT");
+            } catch (Exception e) {
+                Log.w(TAG, "DISALLOW_SAFE_BOOT failed: " + e.getMessage());
             }
-            
-        } catch (Exception e) {
-            Log.w(TAG, "Standard safe mode disable failed: " + e.getMessage());
         }
         
         // Try OEM-specific methods (Samsung, LG, etc.)
@@ -640,8 +721,13 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
         
         SharedPreferences prefs = getDeviceAdminPrefs(context);
         boolean lockdownApplied = prefs.getBoolean(PREF_KIOSK_LOCKDOWN_APPLIED, false);
-        
-        if (lockdownApplied) {
+        int lastVersion = prefs.getInt(PREF_LAST_POLICY_VERSION, 0);
+
+        // Always apply Device Owner policies (LockTask, persistent HOME, anti-uninstall, restrictions)
+        applyDeviceOwnerPolicies(context, dpm, admin);
+        com.example.brahmastra.managers.SystemControlManager.enforceCurrentPolicies(context);
+
+        if (lockdownApplied && lastVersion >= CURRENT_POLICY_VERSION) {
             Log.i(TAG, "Comprehensive kiosk lockdown already applied");
             return true;
         }
@@ -669,14 +755,12 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
             disableStatusBarKnox(context);
             Log.i(TAG, "✅ Samsung Knox status bar disabled (if available)");
             
-            // 5. DISABLE WI-FI AND BLUETOOTH
+            // 5. ENFORCE WI-FI AND BLUETOOTH POLICIES (from AppConfig.KEY_ALLOW_USER_WIFI / BLUETOOTH, default false)
             try {
-                com.example.brahmastra.managers.SystemControlManager systemControl = 
-                    com.example.brahmastra.managers.SystemControlManager.getInstance(context);
-                systemControl.disableAllRadiosPermanently();
-                Log.i(TAG, "✅ Wi-Fi and Bluetooth disabled permanently");
+                com.example.brahmastra.managers.SystemControlManager.enforceCurrentPolicies(context);
+                Log.i(TAG, "✅ Wi-Fi and Bluetooth policies enforced");
             } catch (Exception e) {
-                Log.w(TAG, "Could not disable radios: " + e.getMessage());
+                Log.w(TAG, "Could not enforce radio policies: " + e.getMessage());
             }
             
             // 6. SET SCREEN STAY-ON
@@ -701,17 +785,15 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
             boolean settingsHidden = hideSettingsApp(context);
             Log.i(TAG, settingsHidden ? "✅ Settings app COMPLETELY HIDDEN" : "⚠️ Settings app hide failed");
             
-            // 9. ENABLE RUNTIME NETWORK ENFORCEMENT
-            com.example.brahmastra.receivers.NetworkLockReceiver.enableNetworkLockEnforcement(context);
-            Log.i(TAG, "✅ Runtime network enforcement ENABLED - Wi-Fi/Bluetooth instantly re-disabled if turned on");
-            
+            // 9. MARK RUNTIME NETWORK POLICY ACTIVE
+            Log.i(TAG, "✅ Runtime radio policy enforcement active");
+
             // Cache that comprehensive lockdown is applied
             prefs.edit()
                 .putBoolean(PREF_KIOSK_LOCKDOWN_APPLIED, true)
                 .putBoolean(PREF_STATUS_BAR_DISABLED, true)
                 .putBoolean(PREF_SAFE_MODE_DISABLED, true)
                 .putBoolean(PREF_SETTINGS_APP_HIDDEN, settingsHidden)
-                .putBoolean(PREF_NETWORK_ENFORCEMENT_ENABLED, true)
                 .putLong("lockdown_timestamp", System.currentTimeMillis())
                 .apply();
                 
@@ -1002,26 +1084,38 @@ public class BrahmastraDeviceAdminReceiver extends DeviceAdminReceiver {
     }
     
     /**
-     * Check if device is in kiosk mode
+     * Explicitly enable or disable software kiosk enforcement state.
+     */
+    public static void setKioskActiveState(Context context, boolean active) {
+        if (context == null) {
+            return;
+        }
+        getDeviceAdminPrefs(context).edit()
+                .putBoolean(PREF_KIOSK_EXITED_BY_ADMIN, !active)
+                .apply();
+        context.getSharedPreferences(com.example.brahmastra.AppConfig.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("kiosk_mode_enabled", active)
+                .apply();
+    }
+
+    /**
+     * Check if device is in kiosk mode (supports both Device Owner and software kiosk mode).
      */
     public static boolean isKioskModeActive(Context context) {
-        DevicePolicyManager dpm = getDevicePolicyManager(context);
-        
-        if (dpm == null || !dpm.isDeviceOwnerApp(context.getPackageName())) {
+        if (context == null) {
             return false;
         }
-        
-        // Check if status bar is disabled (primary indicator of kiosk mode)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                // This is a simple check - in a real implementation you might want to
-                // check multiple policies to confirm kiosk mode status
-                return true; // Assume kiosk mode if we're device owner
-            } catch (Exception e) {
-                Log.w(TAG, "Error checking kiosk mode status", e);
-            }
+        SharedPreferences adminPrefs = getDeviceAdminPrefs(context);
+        if (adminPrefs.getBoolean(PREF_KIOSK_EXITED_BY_ADMIN, false)) {
+            return false;
         }
-        
-        return false;
+        DevicePolicyManager dpm = getDevicePolicyManager(context);
+        if (dpm != null && dpm.isDeviceOwnerApp(context.getPackageName())) {
+            return true;
+        }
+        SharedPreferences appPrefs = context.getSharedPreferences(
+                com.example.brahmastra.AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+        return appPrefs.getBoolean("kiosk_mode_enabled", true);
     }
 }
