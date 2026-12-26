@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Brahmastra</string>
+    <!-- app_name is provided per product flavor (mobile / military) in app/build.gradle.kts -->
 
     <!-- Login Screen -->
     <string name="login_title">Brahmastra Launcher</string>

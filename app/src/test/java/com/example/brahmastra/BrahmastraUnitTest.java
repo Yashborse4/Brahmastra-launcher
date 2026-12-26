@@ -134,9 +134,9 @@ public class BrahmastraUnitTest {
         assertEquals(30000L, SystemControlManager.computeRetryDelayMs(4));
         assertEquals(30000L, SystemControlManager.computeRetryDelayMs(10));
 
-        // Null-safe defaults & RadioApplyResult enum
-        assertFalse(SystemControlManager.isWifiAllowed(null));
-        assertFalse(SystemControlManager.isBluetoothAllowed(null));
+        // Null-safe defaults follow the active product flavor's RADIO_LOCK_ENABLED contract
+        assertEquals(!BuildConfig.RADIO_LOCK_ENABLED, SystemControlManager.isWifiAllowed(null));
+        assertEquals(!BuildConfig.RADIO_LOCK_ENABLED, SystemControlManager.isBluetoothAllowed(null));
         assertFalse(SystemControlManager.isWifiEnabled(null));
         assertFalse(SystemControlManager.isBluetoothEnabled(null));
         assertFalse(SystemControlManager.hasBluetoothConnectPermission(null));

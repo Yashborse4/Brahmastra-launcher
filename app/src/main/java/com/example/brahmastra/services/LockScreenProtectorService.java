@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import com.example.brahmastra.AppConfig;
+import com.example.brahmastra.BuildConfig;
 import com.example.brahmastra.LoginActivity;
 import com.example.brahmastra.ModernLauncherActivity;
 import com.example.brahmastra.activities.TrampolineActivity;
@@ -149,6 +150,31 @@ public class LockScreenProtectorService extends AccessibilityService {
             refreshCachedPrefs(cachedPrefs);
             cachedPrefs.registerOnSharedPreferenceChangeListener(prefChangeListener);
         }
+        // Mobile flavor: ONLY block software Power Off / Restart menu while the lock screen is locked.
+        // Never block apps, Settings, Wi-Fi/BT, Recents, or power menu once unlocked.
+        if (!BuildConfig.KIOSK_ENABLED) {
+            if (!cachedProtectorEnabled || !SYSTEM_UI_PACKAGE.equals(pkgName)) {
+                return;
+            }
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            boolean locked = km != null && km.isKeyguardLocked();
+            if (!locked) {
+                return;
+            }
+            long nowMobile = System.currentTimeMillis();
+            if (nowMobile - lastLockTimestamp < LOCK_COOLDOWN_MS) {
+                return;
+            }
+            List<String> keywords = getPowerOffKeywords(cachedPowerOffMenuTexts);
+            if (!keywords.isEmpty() && matchesAnyPowerMenuText(event, keywords)) {
+                Log.w(TAG, "Lock-screen Power Off / Restart menu blocked (mobile flavor)");
+                com.example.brahmastra.utils.SecurityAuditLogger.log(
+                        this, "POWER_MENU_BLOCKED", "Dismissed lock-screen shutdown menu (mobile)");
+                dismissAndLock(false);
+            }
+            return;
+        }
+
         boolean isAdmin = cachedIsAdmin;
         boolean isLoggedIn = cachedIsLoggedIn;
         boolean kioskActive = BrahmastraDeviceAdminReceiver.isKioskModeActive(this);

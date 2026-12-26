@@ -177,7 +177,7 @@ public class AdvancedAnimationUtils {
                         .scaleY(1f)
                         .setDuration(duration)
                         .setStartDelay(getScaledDuration(parent.getContext(), i * 40))
-                        .setInterpolator(new DecelerateInterpolator())
+                        .setInterpolator(new DecelerateInterpolator(1.5f))
                         .start();
             }
         }
@@ -783,7 +783,7 @@ public class AdvancedAnimationUtils {
                 .translationY(0f)
                 .setDuration(scaled)
                 .setStartDelay(scaledDelay)
-                .setInterpolator(new DecelerateInterpolator())
+                .setInterpolator(new DecelerateInterpolator(1.5f))
                 .start();
     }
 

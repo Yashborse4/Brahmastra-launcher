@@ -17,6 +17,7 @@ import android.util.Log;
 import androidx.core.content.ContextCompat;
 
 import com.example.brahmastra.AppConfig;
+import com.example.brahmastra.BuildConfig;
 import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 
 /**
@@ -74,6 +75,7 @@ public class SystemControlManager {
     }
 
     public static boolean isWifiAllowed(Context context) {
+        if (!BuildConfig.RADIO_LOCK_ENABLED) return true;
         if (context == null) return false;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE);
@@ -81,6 +83,7 @@ public class SystemControlManager {
     }
 
     public static boolean isBluetoothAllowed(Context context) {
+        if (!BuildConfig.RADIO_LOCK_ENABLED) return true;
         if (context == null) return false;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE);
@@ -245,6 +248,9 @@ public class SystemControlManager {
      * Returns an {@link EnforcementSnapshot} describing live compliance state.
      */
     public static EnforcementSnapshot enforceCurrentPolicies(Context context) {
+        if (!BuildConfig.RADIO_LOCK_ENABLED) {
+            return new EnforcementSnapshot(EnforcementState.ALLOWED, EnforcementState.ALLOWED, false);
+        }
         if (context == null) {
             return new EnforcementSnapshot(EnforcementState.UNSUPPORTED, EnforcementState.UNSUPPORTED, false);
         }

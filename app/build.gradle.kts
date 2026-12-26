@@ -39,6 +39,30 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("mobile") {
+            dimension = "edition"
+            applicationIdSuffix = ".mobile"
+            resValue("string", "app_name", "Brahmastra")
+            buildConfigField("boolean", "KIOSK_ENABLED", "false")
+            buildConfigField("boolean", "REQUIRE_LOGIN", "false")
+            buildConfigField("boolean", "RADIO_LOCK_ENABLED", "false")
+        }
+        create("military") {
+            dimension = "edition"
+            applicationIdSuffix = ".military"
+            resValue("string", "app_name", "Brahmastra Military")
+            buildConfigField("boolean", "KIOSK_ENABLED", "true")
+            buildConfigField("boolean", "REQUIRE_LOGIN", "true")
+            buildConfigField("boolean", "RADIO_LOCK_ENABLED", "true")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -109,7 +133,6 @@ dependencies {
     implementation(libs.viewpager2)
     implementation(libs.palette)
     implementation(libs.dynamicanimation)
-    implementation(libs.lottie)
     testImplementation(libs.junit)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Mobile edition: strip military/kiosk background services & receivers,
+         but keep LockScreenProtectorService to block shutdown/restart on the lock screen -->
+    <application>
+        <service
+            android:name=".services.NetworkMonitorService"
+            tools:node="remove" />
+        <service
+            android:name=".services.KioskPersistenceService"
+            tools:node="remove" />
+        <receiver
+            android:name=".receivers.BootReceiver"
+            tools:node="remove" />
+        <receiver
+            android:name=".receivers.UnlockReceiver"
+            tools:node="remove" />
+        <receiver
+            android:name=".receivers.BrahmastraDeviceAdminReceiver"
+            tools:node="remove" />
+    </application>
+</manifest>

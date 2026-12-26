@@ -14,17 +14,29 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Persistent rolling security audit logger stored in app-private storage.
- * Records authentication attempts, lock screen protector triggers, and tamper events.
+ * Writes are dispatched to a single background executor so callers on the UI
+ * thread never block on file I/O.
  */
 public final class SecurityAuditLogger {
 
     private static final String TAG = "SecurityAuditLogger";
     private static final String LOG_FILE_NAME = "security_audit.log";
     private static final int MAX_LOG_LINES = 500;
+    private static final int ROTATE_THRESHOLD = 550;
     private static final Object LOCK = new Object();
+
+    private static final ExecutorService LOG_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "brahmastra-audit-log");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static int approximateLineCount = -1;
 
     private SecurityAuditLogger() {
     }
@@ -33,20 +45,40 @@ public final class SecurityAuditLogger {
         if (context == null) {
             return;
         }
-        String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
-        String entry = timestamp + " | " + eventType + " | " + (details != null ? details : "");
+        final File filesDir = context.getApplicationContext().getFilesDir();
+        final String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        final String safeEvent = sanitize(eventType);
+        final String safeDetails = sanitize(details);
+        final String entry = timestamp + " | " + safeEvent + " | " + safeDetails + "\n";
+
+        LOG_EXECUTOR.execute(() -> writeEntryAsync(filesDir, entry));
+    }
+
+    private static void writeEntryAsync(File filesDir, String entry) {
         synchronized (LOCK) {
             try {
-                File file = new File(context.getFilesDir(), LOG_FILE_NAME);
-                List<String> lines = readAllLines(file);
-                lines.add(entry);
-                if (lines.size() > MAX_LOG_LINES) {
-                    lines = lines.subList(lines.size() - MAX_LOG_LINES, lines.size());
+                File file = new File(filesDir, LOG_FILE_NAME);
+                if (approximateLineCount < 0) {
+                    approximateLineCount = file.exists() ? readAllLines(file).size() : 0;
                 }
-                try (FileOutputStream fos = new FileOutputStream(file, false)) {
-                    for (String line : lines) {
-                        fos.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                // Fast append on normal calls
+                try (FileOutputStream fos = new FileOutputStream(file, true)) {
+                    fos.write(entry.getBytes(StandardCharsets.UTF_8));
+                }
+                approximateLineCount++;
+
+                // Rotate only when exceeding threshold instead of rewriting on every call
+                if (approximateLineCount > ROTATE_THRESHOLD) {
+                    List<String> lines = readAllLines(file);
+                    if (lines.size() > MAX_LOG_LINES) {
+                        lines = lines.subList(lines.size() - MAX_LOG_LINES, lines.size());
                     }
+                    try (FileOutputStream fos = new FileOutputStream(file, false)) {
+                        for (String line : lines) {
+                            fos.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                        }
+                    }
+                    approximateLineCount = lines.size();
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Failed to write audit log", e);
@@ -74,6 +106,13 @@ public final class SecurityAuditLogger {
             }
             return sb.toString().trim();
         }
+    }
+
+    private static String sanitize(String input) {
+        if (input == null) {
+            return "";
+        }
+        return input.replace('\r', ' ').replace('\n', ' ').trim();
     }
 
     private static List<String> readAllLines(File file) {

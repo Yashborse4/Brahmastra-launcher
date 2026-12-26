@@ -1,5 +1,8 @@
 package com.example.brahmastra.utils;
 
+import android.app.ActivityManager;
+import android.content.ComponentCallbacks2;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
@@ -12,8 +15,10 @@ import android.util.LruCache;
  */
 public final class IconCache {
 
-    private static final int MAX_CACHE_KB = 16 * 1024; // 16 MB cap
-    private static final LruCache<String, Drawable> CACHE = new LruCache<String, Drawable>(MAX_CACHE_KB) {
+    private static final int DEFAULT_MAX_CACHE_KB = 16 * 1024; // 16 MB cap
+    private static final int LOW_RAM_MAX_CACHE_KB = 6 * 1024;  // 6 MB cap on low-RAM devices
+    private static volatile int currentMaxKb = DEFAULT_MAX_CACHE_KB;
+    private static final LruCache<String, Drawable> CACHE = new LruCache<String, Drawable>(DEFAULT_MAX_CACHE_KB) {
         @Override
         protected int sizeOf(String key, Drawable value) {
             if (value instanceof BitmapDrawable) {
@@ -69,6 +74,40 @@ public final class IconCache {
 
     public static void removeIcon(String packageName) {
         invalidate(packageName);
+    }
+
+    /**
+     * Scales the icon cache budget based on whether the device reports low RAM.
+     */
+    public static void configureForDevice(Context context) {
+        if (context == null) {
+            return;
+        }
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            int targetKb = (am != null && am.isLowRamDevice())
+                    ? LOW_RAM_MAX_CACHE_KB
+                    : DEFAULT_MAX_CACHE_KB;
+            if (targetKb != currentMaxKb) {
+                currentMaxKb = targetKb;
+                CACHE.resize(targetKb);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /**
+     * Responds to Android memory trim signals to free cached icons under pressure.
+     */
+    public static void trimMemory(int level) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                || level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            CACHE.evictAll();
+        } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            CACHE.trimToSize(Math.max(1, currentMaxKb / 2));
+        }
     }
 
     public static void clear() {
