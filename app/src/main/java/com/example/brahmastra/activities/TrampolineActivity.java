@@ -6,7 +6,15 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 
+import com.example.brahmastra.AdminDashboardActivity;
+import com.example.brahmastra.LoginActivity;
 import com.example.brahmastra.MainActivity;
+import com.example.brahmastra.ModernLauncherActivity;
+import com.example.brahmastra.utils.SessionManager;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Transparent trampoline activity for Android 14+ background launch workaround
@@ -24,6 +32,12 @@ import com.example.brahmastra.MainActivity;
 public class TrampolineActivity extends Activity {
     
     private static final String TAG = "TrampolineActivity";
+    private static final Set<String> ALLOWED_TARGET_ACTIVITIES = new HashSet<>(Arrays.asList(
+            ModernLauncherActivity.class.getName(),
+            LoginActivity.class.getName(),
+            MainActivity.class.getName(),
+            AdminDashboardActivity.class.getName()
+    ));
     
     // Intent extras
     public static final String EXTRA_TARGET_ACTIVITY = "target_activity";
@@ -67,9 +81,16 @@ public class TrampolineActivity extends Activity {
     
     private void launchTargetIntent(Intent targetIntent) {
         try {
+            if (targetIntent.getComponent() == null
+                    || !getPackageName().equals(targetIntent.getComponent().getPackageName())
+                    || !ALLOWED_TARGET_ACTIVITIES.contains(targetIntent.getComponent().getClassName())) {
+                Log.w(TAG, "Blocked disallowed trampoline target intent: " + targetIntent.getComponent());
+                launchMainActivity();
+                return;
+            }
             // Ensure proper flags for activity launch
             targetIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            
+
             // Launch on next frame to ensure trampoline effect
             runOnUiThread(() -> {
                 try {
@@ -88,13 +109,18 @@ public class TrampolineActivity extends Activity {
             launchMainActivity();
         }
     }
-    
+
     private void launchTargetActivity(String targetActivity) {
+        if (!ALLOWED_TARGET_ACTIVITIES.contains(targetActivity)) {
+            Log.w(TAG, "Blocked disallowed trampoline target activity: " + targetActivity);
+            launchMainActivity();
+            return;
+        }
         try {
             Class<?> activityClass = Class.forName(targetActivity);
             Intent intent = new Intent(this, activityClass);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            
+
             // Launch on next frame
             runOnUiThread(() -> {
                 try {
@@ -112,27 +138,36 @@ public class TrampolineActivity extends Activity {
             launchMainActivity();
         }
     }
-    
+
     private void launchMainActivity() {
         try {
-            Intent mainIntent = new Intent(this, MainActivity.class);
+            boolean setupComplete = getSharedPreferences("SetupPrefs", MODE_PRIVATE)
+                    .getBoolean("isSetupComplete", false);
+            Class<?> target;
+            if (!setupComplete) {
+                target = MainActivity.class;
+            } else {
+                boolean isLoggedIn = SessionManager.getInstance(this).isLoggedIn();
+                target = isLoggedIn ? ModernLauncherActivity.class : LoginActivity.class;
+            }
+            Intent mainIntent = new Intent(this, target);
             mainIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             
             // Launch on next frame
             runOnUiThread(() -> {
                 try {
                     startActivity(mainIntent);
-                    Log.d(TAG, "Main activity launched from trampoline");
+                    Log.d(TAG, "Target kiosk activity launched from trampoline: " + target.getSimpleName());
                     // Finish after starting activity to prevent IllegalStateException
                     finishTrampoline();
                 } catch (Exception e) {
-                    Log.e(TAG, "Failed to launch main activity from trampoline", e);
+                    Log.e(TAG, "Failed to launch target activity from trampoline", e);
                     // Still finish even on failure
                     finishTrampoline();
                 }
             });
         } catch (Exception e) {
-            Log.e(TAG, "Error launching main activity", e);
+            Log.e(TAG, "Error launching kiosk activity", e);
             // Finish on error
             finishTrampoline();
         }
