@@ -79,13 +79,6 @@ public final class WidgetRegistry {
                     Collections.emptyList()
             ),
             new WidgetSpec(
-                    WIDGET_QUICK_ACTIONS,
-                    "Quick Actions",
-                    "Theme toggle, Wallpaper & Style, Search & utility shortcut",
-                    1,
-                    Collections.emptyList()
-            ),
-            new WidgetSpec(
                     WIDGET_SESSION_SHIFT,
                     "Session & Shift Notes",
                     "30-min session countdown, operator badge & local note",
@@ -171,6 +164,48 @@ public final class WidgetRegistry {
             }
         }
         return result;
+    }
+
+    /**
+     * Pure JVM-testable vertical row cost for a built-in widget inside a home grid.
+     * At a Glance lives in the fixed top header, so its canvas row cost is {@code 0}.
+     */
+    public static int getWidgetRowCost(@Nullable String widgetId) {
+        if (widgetId == null) {
+            return 1;
+        }
+        switch (widgetId) {
+            case WIDGET_AT_A_GLANCE:
+                return 0;
+            case WIDGET_M3_CLOCK:
+            case WIDGET_SESSION_SHIFT:
+                return 2;
+            case WIDGET_DEVICE_HEALTH:
+                return 1;
+            default:
+                return 1;
+        }
+    }
+
+    /**
+     * Pure JVM-testable maximum number of app tiles allowed on a single page.
+     * Guarantees at least one full row of apps can fit even if widgets fill the grid.
+     */
+    public static int getPageAppCapacity(int rows, int cols, int widgetRows) {
+        int safeCols = Math.max(1, cols);
+        int availableRows = Math.max(1, rows - Math.max(0, widgetRows));
+        return availableRows * safeCols;
+    }
+
+    /**
+     * Total vertical row cost consumed by enabled canvas widgets on the given page.
+     */
+    public static int getCanvasWidgetRowCostForPage(@NonNull Context context, int pageIndex) {
+        int total = 0;
+        for (String id : getCanvasWidgetsForPage(context, pageIndex)) {
+            total += getWidgetRowCost(id);
+        }
+        return total;
     }
 
     public static int getHighestAssignedCanvasWidgetPage(@NonNull Context context) {

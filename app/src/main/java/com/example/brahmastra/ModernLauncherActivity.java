@@ -3,6 +3,7 @@ package com.example.brahmastra;
 import android.app.ActivityOptions;
 import android.app.admin.DevicePolicyManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -27,10 +28,14 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.Log;
+import android.view.DragEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
+import android.view.Display;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -54,6 +59,7 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.SimpleItemAnimator;
 import androidx.viewpager2.widget.CompositePageTransformer;
 import androidx.viewpager2.widget.MarginPageTransformer;
 import androidx.viewpager2.widget.ViewPager2;
@@ -61,9 +67,9 @@ import androidx.viewpager2.widget.ViewPager2;
 import com.example.brahmastra.adapters.HomePagerAdapter;
 import com.example.brahmastra.adapters.ModernAppAdapter;
 import com.example.brahmastra.adapters.ModernDockAdapter;
-import com.example.brahmastra.adapters.SuggestedAppsAdapter;
 import com.example.brahmastra.managers.MdmPolicySyncManager;
 import com.example.brahmastra.managers.PermissionManager;
+import com.example.brahmastra.managers.SystemControlManager;
 import com.example.brahmastra.models.AppInfo;
 import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
 import com.example.brahmastra.services.KioskPersistenceService;
@@ -72,8 +78,8 @@ import com.example.brahmastra.sheets.AppContextBottomSheet;
 import com.example.brahmastra.sheets.HomeOptionsBottomSheet;
 import com.example.brahmastra.sheets.WidgetPickerBottomSheet;
 import com.example.brahmastra.utils.AdvancedAnimationUtils;
-import com.example.brahmastra.utils.AppUsageTracker;
 import com.example.brahmastra.utils.DynamicColorApplier;
+import com.example.brahmastra.utils.HomePagesLayoutHelper;
 import com.example.brahmastra.utils.IconCache;
 import com.example.brahmastra.utils.LauncherPreferences;
 import com.example.brahmastra.utils.MonetColorScheme;
@@ -96,6 +102,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -133,9 +140,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private EditText appDrawerSearchEditText;
     private ImageButton btnClearDrawerSearch;
     private TextView drawerAppCountText;
-    private TextView suggestedAppsHeader;
-    private RecyclerView suggestedAppsRecyclerView;
-    private View suggestedAppsDivider;
     private TextView allAppsHeader;
     private ImageButton btnDrawerLogout;
     private RecyclerView appsRecyclerView;
@@ -151,7 +155,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private final List<AppInfo> homeTileApps = new ArrayList<>();
     private HomePagerAdapter homePagerAdapter;
     private ModernDockAdapter dockAdapter;
-    private SuggestedAppsAdapter suggestedAppsAdapter;
     private ModernAppAdapter appsAdapter;
     private String lastAppsConfigSignature = "";
 
@@ -162,13 +165,35 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private boolean pendingThemeRecreate = false;
     private SharedPreferences.OnSharedPreferenceChangeListener prefChangeListener;
 
+    // Zone-based Gesture Constants & State
+    private static final float EDGE_GESTURE_EXCLUSION_DP = 28f;
+    private static final float DRAWER_OPEN_ZONE_FRACTION = 0.28f;
+    private static final float DRAWER_OPEN_MIN_DISTANCE_DP = 56f;
+    private static final float DRAWER_OPEN_MIN_VELOCITY_DP_S = 350f;
+    private static final float DRAWER_CLOSE_HEADER_ZONE_DP = 96f;
+    private static final float DRAWER_CLOSE_MIN_DISTANCE_DP = 56f;
+    private static final float DRAWER_CLOSE_MIN_VELOCITY_DP_S = 350f;
+    private static final float VERTICAL_ANGLE_RATIO = 1.5f;
+
+    private static final int GESTURE_NONE = 0;
+    private static final int GESTURE_HOME_OPEN_DRAWER = 1;
+    private static final int GESTURE_DRAWER_CLOSE = 2;
+
     // Threading & Gestures
     private ExecutorService backgroundExecutor;
     private Handler mainHandler;
     private int touchSlop;
+    private float edgeExclusionPx;
+    private float openMinDistancePx;
+    private float openMinVelocityPxPerSec;
+    private float closeHeaderZonePx;
+    private float closeMinDistancePx;
+    private float closeMinVelocityPxPerSec;
     private float swipeDownX;
     private float swipeDownY;
-    private boolean swipeUpHandled;
+    private int activeGestureMode = GESTURE_NONE;
+    private boolean gestureTriggered = false;
+    private VelocityTracker velocityTracker;
     private boolean pendingFocusSearchOnExpand = false;
     private SpringAnimation scrimAlphaSpring;
 
@@ -181,6 +206,62 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private static boolean overlayPermissionWarningShown = false;
     private static boolean guidedPermissionWizardShown = false;
     private static boolean defaultLauncherPromptShownThisSession = false;
+
+    // Drag-and-Drop Constants & State
+    private static final float DRAG_EDGE_ZONE_DP = 48f;
+    private static final long DRAG_EDGE_DWELL_MS = 420L;
+    private static final int MAX_HOME_PAGES = HomePagesLayoutHelper.DEFAULT_MAX_PAGES;
+
+    private View dragEdgeLeft;
+    private View dragEdgeRight;
+    private float dragEdgeZonePx;
+    private Handler dragHandler;
+    private int activeEdgeDirection = 0; // -1 left, 0 none, +1 right
+    private boolean tempSlideCreatedForDrag = false;
+    private float dragStartX = 0f;
+    private float dragStartY = 0f;
+    private boolean dragMovedPastSlop = false;
+    @Nullable
+    private AppInfo lastDraggedApp = null;
+    @Nullable
+    private WeakReference<View> draggedViewRef = null;
+    private final Runnable leftEdgeDwellRunnable = () -> {
+        if (homeViewPager == null) return;
+        int current = homeViewPager.getCurrentItem();
+        if (current > 0) {
+            UiPolishUtils.performClockTickHaptic(homeViewPager);
+            homeViewPager.setCurrentItem(current - 1, true);
+        }
+    };
+    private final Runnable rightEdgeDwellRunnable = () -> {
+        if (homeViewPager == null || homePagerAdapter == null) return;
+        int current = homeViewPager.getCurrentItem();
+        int count = homePagerAdapter.getItemCount();
+        if (current < count - 1) {
+            UiPolishUtils.performClockTickHaptic(homeViewPager);
+            homeViewPager.setCurrentItem(current + 1, true);
+        } else if (current == count - 1 && !tempSlideCreatedForDrag && count < MAX_HOME_PAGES) {
+            tempSlideCreatedForDrag = true;
+            int newIndex = homePagerAdapter.appendTemporaryEmptyPage();
+            if (homePageIndicator != null) {
+                homePageIndicator.syncFromPagerAdapter(homeViewPager);
+            }
+            UiPolishUtils.performClockTickHaptic(homeViewPager);
+            homeViewPager.setCurrentItem(newIndex, true);
+        }
+    };
+
+    private final ActivityResultLauncher<Intent> wallpaperStyleLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    String action = result.getData().getStringExtra(WallpaperStyleActivity.EXTRA_ACTION);
+                    if (WallpaperStyleActivity.ACTION_CUSTOMIZE_HOME_TILES.equals(action)) {
+                        showCustomizeHomeTilesDialog();
+                    } else if (WallpaperStyleActivity.ACTION_MANAGE_WIDGETS.equals(action)) {
+                        openWidgetPickerSheet();
+                    }
+                }
+            });
 
     private final ActivityResultLauncher<Intent> defaultLauncherResultLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -216,6 +297,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         // ThemeHelper.applyLauncherTheme(this) runs once inside BaseKioskActivity.onCreate()
         super.onCreate(savedInstanceState);
         UiPolishUtils.enableEdgeToEdge(this);
+        enableHighRefreshRate();
 
         try {
             if (!getSharedPreferences("SetupPrefs", MODE_PRIVATE).getBoolean("isSetupComplete", false)) {
@@ -322,10 +404,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         if (btnDrawerLogout != null) {
             btnDrawerLogout.setColorFilter(scheme.onSurfaceVariant);
         }
-        if (dockContainer != null) {
-            dockContainer.setBackgroundTintList(
-                    ColorStateList.valueOf(DynamicColorApplier.withAlpha(scheme.surfaceContainerHigh, 0.84f)));
-        }
         if (appDrawerContainer != null) {
             float opacity = launcherPrefs.getDrawerOpacity();
             appDrawerContainer.setBackgroundTintList(
@@ -362,6 +440,15 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             backgroundExecutor = Executors.newFixedThreadPool(2);
             mainHandler = new Handler(Looper.getMainLooper());
             touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
+            float density = getResources().getDisplayMetrics().density;
+            edgeExclusionPx = EDGE_GESTURE_EXCLUSION_DP * density;
+            openMinDistancePx = DRAWER_OPEN_MIN_DISTANCE_DP * density;
+            openMinVelocityPxPerSec = DRAWER_OPEN_MIN_VELOCITY_DP_S * density;
+            closeHeaderZonePx = DRAWER_CLOSE_HEADER_ZONE_DP * density;
+            closeMinDistancePx = DRAWER_CLOSE_MIN_DISTANCE_DP * density;
+            closeMinVelocityPxPerSec = DRAWER_CLOSE_MIN_VELOCITY_DP_S * density;
+            dragEdgeZonePx = DRAG_EDGE_ZONE_DP * density;
+            dragHandler = new Handler(Looper.getMainLooper());
 
             getResources().getLayout(R.layout.activity_modern_launcher);
             getString(R.string.logout_title);
@@ -393,21 +480,18 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         appDrawerSearchEditText = findViewById(R.id.appDrawerSearchEditText);
         btnClearDrawerSearch = findViewById(R.id.btnClearDrawerSearch);
         drawerAppCountText = findViewById(R.id.drawerAppCountText);
-        suggestedAppsHeader = findViewById(R.id.suggestedAppsHeader);
-        suggestedAppsRecyclerView = findViewById(R.id.suggestedAppsRecyclerView);
-        suggestedAppsDivider = findViewById(R.id.suggestedAppsDivider);
         allAppsHeader = findViewById(R.id.allAppsHeader);
         btnDrawerLogout = findViewById(R.id.btnDrawerLogout);
         appsRecyclerView = findViewById(R.id.appsRecyclerView);
         drawerEmptyStateText = findViewById(R.id.drawerEmptyStateText);
         alphabetFastScroller = findViewById(R.id.alphabetFastScroller);
         fastScrollBubble = findViewById(R.id.fastScrollBubble);
+        dragEdgeLeft = findViewById(R.id.dragEdgeLeft);
+        dragEdgeRight = findViewById(R.id.dragEdgeRight);
+
+        setupHomeDropTarget();
 
         if (homeSearchPill != null) {
-            homeSearchPill.setOnClickListener(v -> {
-                UiPolishUtils.performKeyboardTapHaptic(v);
-                openAppDrawerAndFocusSearch();
-            });
             homeSearchPill.setOnLongClickListener(v -> {
                 UiPolishUtils.performLongPressHaptic(v);
                 openHomeOptionsSheet();
@@ -446,9 +530,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private void applySurfaceTranslucentStyling() {
         if (homeSearchPill != null && homeSearchPill.getBackground() != null) {
             homeSearchPill.getBackground().mutate().setAlpha(224);
-        }
-        if (dockContainer != null && dockContainer.getBackground() != null) {
-            dockContainer.getBackground().mutate().setAlpha(212);
         }
         updateDrawerSurfaceOpacity();
     }
@@ -564,57 +645,19 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             }
 
             @Override
-            public void onHomeTilesReordered(@NonNull List<String> orderedPackages) {
-                Map<String, AppInfo> byPkg = new HashMap<>();
-                for (AppInfo app : homeTileApps) {
-                    byPkg.put(app.getPackageName(), app);
-                }
-                List<AppInfo> reordered = new ArrayList<>();
-                for (String pkg : orderedPackages) {
-                    AppInfo match = byPkg.get(pkg);
-                    if (match != null) {
-                        reordered.add(match);
-                    }
-                }
-                if (reordered.size() == homeTileApps.size()) {
-                    homeTileApps.clear();
-                    homeTileApps.addAll(reordered);
-                }
-            }
-        });
-        homePagerAdapter.setCustomizePageListener(new HomePagerAdapter.CustomizePageListener() {
-            @Override
-            public void onAddAppsToHome() {
-                showCustomizeHomeTilesDialog();
-            }
-
-            @Override
-            public void onOpenWidgetPicker() {
-                openWidgetPickerSheet();
-            }
-
-            @Override
-            public void onOpenWallpaperStyle() {
-                openWallpaperStyle();
-            }
-
-            @Override
-            public void onOpenGridAndIconShape() {
-                showGridAndIconShapeDialog();
-            }
-
-            @Override
-            public void onShowHomeLabelsChanged(boolean showLabels) {
-                launcherPrefs.setShowHomeLabels(showLabels);
-                if (homePagerAdapter != null) {
-                    homePagerAdapter.setShowLabels(showLabels);
+            public void onDoubleTapCanvas() {
+                if (BrahmastraDeviceAdminReceiver.isAdminActive(ModernLauncherActivity.this)) {
+                    UiPolishUtils.performTapHaptic(coordinatorLayout);
+                    BrahmastraDeviceAdminReceiver.lockDevice(ModernLauncherActivity.this);
+                } else {
+                    Toast.makeText(ModernLauncherActivity.this,
+                            "Enable Device Admin to double-tap lock", Toast.LENGTH_SHORT).show();
                 }
             }
 
             @Override
-            public void onGridPresetChanged(@NonNull String gridPreset) {
-                launcherPrefs.setGridPreset(gridPreset);
-                applyGridConfigToAdapters();
+            public void onAppDragStart(@NonNull AppInfo appInfo, @NonNull View iconView, int sourcePage) {
+                startAppDrag(appInfo, iconView, false, sourcePage);
             }
         });
         homePagerAdapter.setWidgetHostInteractionListener(new WidgetSlotHost.OnWidgetHostInteractionListener() {
@@ -660,7 +703,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             @Override
             public void onQuickActionsOpenSearch() {
                 UiPolishUtils.performTapHaptic(homeViewPager);
-                openAppDrawerAndFocusSearch();
             }
 
             @Override
@@ -700,7 +742,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
         if (homeViewPager != null) {
             homeViewPager.setAdapter(homePagerAdapter);
-            homeViewPager.setOffscreenPageLimit(2);
+            homeViewPager.setOffscreenPageLimit(1);
             int pageMarginPx = Math.round(16f * getResources().getDisplayMetrics().density);
             CompositePageTransformer transformer = new CompositePageTransformer();
             transformer.addTransformer(new MarginPageTransformer(pageMarginPx));
@@ -726,27 +768,30 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         dockAdapter = new ModernDockAdapter(dockApps, this::launchApp);
         dockAdapter.setOnAppLongClickListener((app, anchor) -> showAppContextSheet(app));
         dockRecyclerView.setAdapter(dockAdapter);
+        updateDockVisibility();
+    }
+
+    private void updateDockVisibility() {
+        if (dockContainer != null) {
+            dockContainer.setVisibility(View.GONE);
+        }
     }
 
     private void setupDrawerLists() {
         int spanCount = getResponsiveDrawerColumns();
 
-        if (suggestedAppsRecyclerView != null) {
-            suggestedAppsRecyclerView.setHasFixedSize(false);
-            suggestedAppsRecyclerView.setLayoutManager(new GridLayoutManager(this, spanCount));
-            suggestedAppsAdapter = new SuggestedAppsAdapter(new ArrayList<>(), this::launchApp);
-            suggestedAppsAdapter.setOnAppLongClickListener((app, anchor) -> showAppContextSheet(app));
-            suggestedAppsRecyclerView.setAdapter(suggestedAppsAdapter);
-        }
-
         if (appsRecyclerView != null) {
-            appsRecyclerView.setHasFixedSize(false);
+            appsRecyclerView.setHasFixedSize(true);
             appsRecyclerView.setItemViewCacheSize(24);
+            if (appsRecyclerView.getItemAnimator() instanceof SimpleItemAnimator) {
+                ((SimpleItemAnimator) appsRecyclerView.getItemAnimator()).setSupportsChangeAnimations(false);
+            }
             appsRecyclerView.setLayoutManager(new GridLayoutManager(this, spanCount));
             appsAdapter = new ModernAppAdapter(filteredApps, this::launchApp);
             appsAdapter.setShowLabels(true);
             appsAdapter.setUseWallpaperOverlayText(false, false);
             appsAdapter.setOnAppLongClickListener((app, anchor) -> showAppContextSheet(app));
+            appsAdapter.setOnAppDragStartListener((app, iconView) -> startAppDrag(app, iconView, true, -1));
             appsRecyclerView.setAdapter(appsAdapter);
         }
 
@@ -822,7 +867,19 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
     private void handleBottomSheetStateChange(int newState) {
         switch (newState) {
+            case BottomSheetBehavior.STATE_DRAGGING:
+            case BottomSheetBehavior.STATE_SETTLING:
+                if (appDrawerContainer != null
+                        && appDrawerContainer.getLayerType() != View.LAYER_TYPE_HARDWARE) {
+                    appDrawerContainer.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                }
+                break;
+
             case BottomSheetBehavior.STATE_EXPANDED:
+                if (appDrawerContainer != null
+                        && appDrawerContainer.getLayerType() != View.LAYER_TYPE_NONE) {
+                    appDrawerContainer.setLayerType(View.LAYER_TYPE_NONE, null);
+                }
                 if (mainContentContainer != null) {
                     mainContentContainer.setAlpha(0f);
                     mainContentContainer.setImportantForAccessibility(
@@ -840,6 +897,10 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                 break;
 
             case BottomSheetBehavior.STATE_HIDDEN:
+                if (appDrawerContainer != null
+                        && appDrawerContainer.getLayerType() != View.LAYER_TYPE_NONE) {
+                    appDrawerContainer.setLayerType(View.LAYER_TYPE_NONE, null);
+                }
                 pendingFocusSearchOnExpand = false;
                 UiPolishUtils.resetPredictiveBackTransform(appDrawerContainer, false);
                 UiPolishUtils.clearBlur(wallpaperImageView);
@@ -950,59 +1011,130 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (bottomSheetBehavior != null && bottomSheetBehavior.getState() == BottomSheetBehavior.STATE_HIDDEN) {
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    swipeDownX = ev.getX();
-                    swipeDownY = ev.getY();
-                    swipeUpHandled = false;
-                    break;
+        if (bottomSheetBehavior == null || coordinatorLayout == null) {
+            return super.dispatchTouchEvent(ev);
+        }
 
-                case MotionEvent.ACTION_MOVE:
-                    if (!swipeUpHandled) {
-                        float dx = ev.getX() - swipeDownX;
-                        float dy = ev.getY() - swipeDownY;
-                        if (dy < -touchSlop && Math.abs(dy) > Math.abs(dx) * 1.25f) {
-                            boolean inLowerControls = homeSearchPill != null && swipeDownY >= homeSearchPill.getTop();
-                            if (inLowerControls || !canCurrentHomePageScrollDown()) {
-                                swipeUpHandled = true;
-                                UiPolishUtils.performGestureStartHaptic(coordinatorLayout);
-                                openAppDrawer();
-                                MotionEvent cancel = MotionEvent.obtain(ev);
-                                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                                super.dispatchTouchEvent(cancel);
-                                cancel.recycle();
-                                return true;
-                            }
-                        }
-                    }
-                    break;
+        int state = bottomSheetBehavior.getState();
+        int action = ev.getActionMasked();
 
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    if (swipeUpHandled) {
-                        swipeUpHandled = false;
-                        return true;
-                    }
-                    break;
+        if (action == MotionEvent.ACTION_DOWN) {
+            swipeDownX = ev.getX();
+            swipeDownY = ev.getY();
+            gestureTriggered = false;
+            activeGestureMode = GESTURE_NONE;
+
+            if (velocityTracker == null) {
+                velocityTracker = VelocityTracker.obtain();
+            } else {
+                velocityTracker.clear();
             }
-        }
-        return super.dispatchTouchEvent(ev);
-    }
+            velocityTracker.addMovement(ev);
 
-    private boolean canCurrentHomePageScrollDown() {
-        if (homeViewPager == null) {
-            return false;
+            float rootW = coordinatorLayout.getWidth();
+            float rootH = coordinatorLayout.getHeight();
+            boolean inCenterX = swipeDownX >= edgeExclusionPx && swipeDownX <= (rootW - edgeExclusionPx);
+
+            if (inCenterX && rootH > 0f) {
+                if (state == BottomSheetBehavior.STATE_HIDDEN) {
+                    if (swipeDownY >= rootH * (1f - DRAWER_OPEN_ZONE_FRACTION)) {
+                        activeGestureMode = GESTURE_HOME_OPEN_DRAWER;
+                    }
+                } else if (state == BottomSheetBehavior.STATE_EXPANDED && appDrawerContainer != null) {
+                    float drawerTop = appDrawerContainer.getTop();
+                    boolean inHeaderZone = swipeDownY >= drawerTop
+                            && swipeDownY <= drawerTop + closeHeaderZonePx;
+                    boolean appsAtTop = appsRecyclerView == null || !appsRecyclerView.canScrollVertically(-1);
+                    if (inHeaderZone || appsAtTop) {
+                        activeGestureMode = GESTURE_DRAWER_CLOSE;
+                    }
+                }
+            }
+            return super.dispatchTouchEvent(ev);
         }
-        View pagerChild = homeViewPager.getChildAt(0);
-        if (pagerChild instanceof RecyclerView) {
-            RecyclerView.ViewHolder vh = ((RecyclerView) pagerChild)
-                    .findViewHolderForAdapterPosition(homeViewPager.getCurrentItem());
-            if (vh != null && vh.itemView.canScrollVertically(1)) {
+
+        if (velocityTracker != null) {
+            velocityTracker.addMovement(ev);
+        }
+
+        if (action == MotionEvent.ACTION_MOVE && activeGestureMode != GESTURE_NONE && !gestureTriggered) {
+            float dx = ev.getX() - swipeDownX;
+            float dy = ev.getY() - swipeDownY;
+            float absDx = Math.abs(dx);
+            float absDy = Math.abs(dy);
+
+            if (activeGestureMode == GESTURE_HOME_OPEN_DRAWER) {
+                if (absDx > touchSlop && absDx > absDy) {
+                    activeGestureMode = GESTURE_NONE;
+                } else if (dy < 0f && absDy > absDx * VERTICAL_ANGLE_RATIO && absDy >= openMinDistancePx) {
+                    gestureTriggered = true;
+                    UiPolishUtils.performGestureStartHaptic(coordinatorLayout);
+                    openAppDrawer();
+                    ev.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(ev);
+                    return true;
+                }
+            } else if (activeGestureMode == GESTURE_DRAWER_CLOSE) {
+                if (absDx > touchSlop && absDx > absDy) {
+                    activeGestureMode = GESTURE_NONE;
+                } else if (dy > 0f && absDy > absDx * VERTICAL_ANGLE_RATIO && absDy >= closeMinDistancePx) {
+                    gestureTriggered = true;
+                    UiPolishUtils.performGestureEndHaptic(appDrawerContainer);
+                    closeAppDrawer();
+                    ev.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(ev);
+                    return true;
+                }
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            boolean consume = gestureTriggered;
+            if (!gestureTriggered && action == MotionEvent.ACTION_UP && activeGestureMode != GESTURE_NONE) {
+                float dx = ev.getX() - swipeDownX;
+                float dy = ev.getY() - swipeDownY;
+                float absDx = Math.abs(dx);
+                float absDy = Math.abs(dy);
+                float vy = 0f;
+                if (velocityTracker != null) {
+                    velocityTracker.computeCurrentVelocity(1000);
+                    vy = velocityTracker.getYVelocity();
+                }
+
+                if (activeGestureMode == GESTURE_HOME_OPEN_DRAWER
+                        && dy < 0f
+                        && absDy > absDx * VERTICAL_ANGLE_RATIO
+                        && absDy >= touchSlop * 2f
+                        && vy <= -openMinVelocityPxPerSec) {
+                    UiPolishUtils.performGestureStartHaptic(coordinatorLayout);
+                    openAppDrawer();
+                    consume = true;
+                } else if (activeGestureMode == GESTURE_DRAWER_CLOSE
+                        && dy > 0f
+                        && absDy > absDx * VERTICAL_ANGLE_RATIO
+                        && absDy >= touchSlop * 2f
+                        && vy >= closeMinVelocityPxPerSec) {
+                    UiPolishUtils.performGestureEndHaptic(appDrawerContainer);
+                    closeAppDrawer();
+                    consume = true;
+                }
+            }
+
+            activeGestureMode = GESTURE_NONE;
+            gestureTriggered = false;
+            if (velocityTracker != null) {
+                velocityTracker.recycle();
+                velocityTracker = null;
+            }
+            if (consume) {
+                ev.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(ev);
                 return true;
             }
         }
-        return false;
+
+        return super.dispatchTouchEvent(ev);
     }
 
     private void openAppDrawer() {
@@ -1131,7 +1263,9 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             return;
         }
         if (LauncherPreferences.KEY_THEMED_ICONS.equals(key)
-                || LauncherPreferences.KEY_ICON_SHAPE.equals(key)) {
+                || LauncherPreferences.KEY_ICON_SHAPE.equals(key)
+                || LauncherPreferences.KEY_ICON_SIZE.equals(key)
+                || LauncherPreferences.KEY_LABEL_FONT.equals(key)) {
             ThemedIconHelper.clearCache();
             refreshAllIconAdapters();
             return;
@@ -1147,6 +1281,14 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             return;
         }
         if (LauncherPreferences.KEY_CLOCK_STYLE.equals(key)
+                || LauncherPreferences.KEY_CLOCK_FONT.equals(key)
+                || LauncherPreferences.KEY_CLOCK_SIZE.equals(key)
+                || LauncherPreferences.KEY_CLOCK_ALIGNMENT.equals(key)
+                || LauncherPreferences.KEY_CLOCK_24H.equals(key)
+                || LauncherPreferences.KEY_CLOCK_SECONDS.equals(key)
+                || LauncherPreferences.KEY_CLOCK_DATE_FORMAT.equals(key)
+                || LauncherPreferences.KEY_WIDGET_SURFACE.equals(key)
+                || LauncherPreferences.KEY_WIDGET_CORNER_RADIUS.equals(key)
                 || LauncherPreferences.KEY_ENABLED_WIDGETS.equals(key)
                 || "pref_widget_pages".equals(key)
                 || "pref_at_a_glance_variant".equals(key)) {
@@ -1172,17 +1314,12 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             if (dockAdapter != null) {
                 dockAdapter.updateDockApps(new ArrayList<>(dockApps));
             }
+            updateDockVisibility();
             return;
         }
-        if (LauncherPreferences.KEY_HOME_TILE_PACKAGES.equals(key)) {
-            List<String> saved = launcherPrefs.getHomeTilePackages();
-            List<String> current = new ArrayList<>();
-            for (AppInfo app : homeTileApps) {
-                current.add(app.getPackageName());
-            }
-            if (!saved.equals(current)) {
-                refreshHomeTilesFromPrefs();
-            }
+        if (LauncherPreferences.KEY_HOME_TILE_PACKAGES.equals(key)
+                || LauncherPreferences.KEY_HOME_PAGES_LAYOUT.equals(key)) {
+            refreshHomeTilesFromPrefs();
             return;
         }
         if (AppConfig.KEY_WHITELISTED_APPS.equals(key)
@@ -1194,7 +1331,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
 
     private void refreshAllIconAdapters() {
         if (appsAdapter != null) appsAdapter.refreshAppearance();
-        if (suggestedAppsAdapter != null) suggestedAppsAdapter.refreshAppearance();
         if (dockAdapter != null) dockAdapter.refreshAppearance();
         if (homePagerAdapter != null) homePagerAdapter.notifyDataSetChanged();
     }
@@ -1207,6 +1343,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         if (homePagerAdapter != null) {
             homePagerAdapter.refreshWidgets();
         }
+        rebalanceAndPersistHomeLayout();
         if (homePageIndicator != null && homeViewPager != null) {
             homePageIndicator.syncFromPagerAdapter(homeViewPager);
         }
@@ -1220,16 +1357,39 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         if (appsRecyclerView != null && appsRecyclerView.getLayoutManager() instanceof GridLayoutManager) {
             ((GridLayoutManager) appsRecyclerView.getLayoutManager()).setSpanCount(drawerCols);
         }
-        if (suggestedAppsRecyclerView != null && suggestedAppsRecyclerView.getLayoutManager() instanceof GridLayoutManager) {
-            ((GridLayoutManager) suggestedAppsRecyclerView.getLayoutManager()).setSpanCount(drawerCols);
-        }
         if (homePagerAdapter != null) {
             homePagerAdapter.setGridConfig(homeCols, homeRows);
         }
-        refreshSuggestedApps();
+        rebalanceAndPersistHomeLayout();
         if (homePageIndicator != null && homeViewPager != null) {
             homePageIndicator.syncFromPagerAdapter(homeViewPager);
         }
+    }
+
+    private int[] buildPageCapacities(int minPageCount) {
+        int count = Math.max(minPageCount, MAX_HOME_PAGES);
+        int cols = getResponsiveHomeColumns();
+        int rows = launcherPrefs != null ? launcherPrefs.getGridRows() : 5;
+        int[] capacities = new int[count];
+        for (int i = 0; i < count; i++) {
+            int widgetRows = WidgetRegistry.getCanvasWidgetRowCostForPage(this, i);
+            capacities[i] = WidgetRegistry.getPageAppCapacity(rows, cols, widgetRows);
+        }
+        return capacities;
+    }
+
+    private void rebalanceAndPersistHomeLayout() {
+        if (launcherPrefs == null || homePagerAdapter == null || allApps.isEmpty()) {
+            return;
+        }
+        List<List<String>> current = launcherPrefs.getHomePagesLayout();
+        int[] capacities = buildPageCapacities(current.size());
+        HomePagesLayoutHelper.CascadeResult result = HomePagesLayoutHelper.rebalancePages(
+                current, MAX_HOME_PAGES, capacities, getPagesWithWidgets());
+        if (!HomePagesLayoutHelper.encode(result.pages).equals(HomePagesLayoutHelper.encode(current))) {
+            launcherPrefs.setHomePagesLayout(result.pages);
+        }
+        applyPagesToAdapter(result.pages);
     }
 
     private void updateWallpaperContrastUi() {
@@ -1439,13 +1599,18 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                         ? appDrawerSearchEditText.getText().toString().trim()
                         : "";
                 applyFilterInternal(query);
+                // Keep allApps aligned with the exact count rendered in the drawer when unfiltered
+                if (query.isEmpty() && appsAdapter != null) {
+                    allApps.clear();
+                    allApps.addAll(appsAdapter.getDisplayedApps());
+                }
 
                 setupDockApps();
                 if (dockAdapter != null) {
                     dockAdapter.updateDockApps(new ArrayList<>(dockApps));
                 }
+                updateDockVisibility();
                 refreshHomeTilesFromPrefs();
-                refreshSuggestedApps();
                 updateAppCountLabel();
             });
         });
@@ -1454,7 +1619,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private void filterApps(@Nullable String query) {
         applyFilterInternal(query != null ? query.trim() : "");
         updateAppCountLabel();
-        updateSuggestedSectionVisibility(query != null ? query.trim() : "");
     }
 
     private void applyFilterInternal(@NonNull String query) {
@@ -1471,39 +1635,19 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             }
         }
 
+        List<AppInfo> displayed = filteredApps;
         if (appsAdapter != null) {
             appsAdapter.updateApps(new ArrayList<>(filteredApps));
+            displayed = appsAdapter.getDisplayedApps();
+            filteredApps.clear();
+            filteredApps.addAll(displayed);
         }
         if (alphabetFastScroller != null) {
-            alphabetFastScroller.setApps(filteredApps);
+            alphabetFastScroller.setApps(displayed);
         }
         if (drawerEmptyStateText != null) {
-            drawerEmptyStateText.setVisibility(filteredApps.isEmpty() ? View.VISIBLE : View.GONE);
+            drawerEmptyStateText.setVisibility(displayed.isEmpty() ? View.VISIBLE : View.GONE);
         }
-        updateSuggestedSectionVisibility(query);
-    }
-
-    private void refreshSuggestedApps() {
-        if (suggestedAppsAdapter == null) {
-            return;
-        }
-        int maxCount = getResponsiveDrawerColumns();
-        List<AppInfo> suggested = AppUsageTracker.getSuggestedApps(this, allApps, maxCount);
-        suggestedAppsAdapter.updateApps(suggested);
-        String query = appDrawerSearchEditText != null && appDrawerSearchEditText.getText() != null
-                ? appDrawerSearchEditText.getText().toString().trim()
-                : "";
-        updateSuggestedSectionVisibility(query);
-    }
-
-    private void updateSuggestedSectionVisibility(@NonNull String query) {
-        boolean show = query.isEmpty()
-                && suggestedAppsAdapter != null
-                && suggestedAppsAdapter.getItemCount() > 0;
-        int vis = show ? View.VISIBLE : View.GONE;
-        if (suggestedAppsHeader != null) suggestedAppsHeader.setVisibility(vis);
-        if (suggestedAppsRecyclerView != null) suggestedAppsRecyclerView.setVisibility(vis);
-        if (suggestedAppsDivider != null) suggestedAppsDivider.setVisibility(vis);
         if (allAppsHeader != null) {
             allAppsHeader.setVisibility(query.isEmpty() ? View.VISIBLE : View.GONE);
         }
@@ -1513,7 +1657,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         if (drawerAppCountText == null) {
             return;
         }
-        int count = filteredApps.size();
+        int count = appsAdapter != null ? appsAdapter.getItemCount() : filteredApps.size();
         drawerAppCountText.setText(count == 1 ? "1 app" : count + " apps");
     }
 
@@ -1579,69 +1723,8 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     }
 
     private void setupDockApps() {
+        // Bottom dock row below Search bar is intentionally disabled for a clean home screen
         dockApps.clear();
-        if (allApps.isEmpty()) {
-            return;
-        }
-
-        Map<String, AppInfo> byPackage = new HashMap<>();
-        for (AppInfo app : allApps) {
-            byPackage.put(app.getPackageName(), app);
-        }
-
-        List<String> savedDock = launcherPrefs.getDockPackages();
-        if (!savedDock.isEmpty()) {
-            List<String> prunedDock = new ArrayList<>();
-            for (String pkg : savedDock) {
-                AppInfo match = byPackage.get(pkg);
-                if (match != null && AppConfig.isAppAllowed(this, pkg) && !dockApps.contains(match)) {
-                    dockApps.add(match);
-                    prunedDock.add(pkg);
-                    if (dockApps.size() >= LauncherPreferences.MAX_DOCK_SLOTS) {
-                        break;
-                    }
-                }
-            }
-            if (prunedDock.size() != savedDock.size()) {
-                launcherPrefs.setDockPackages(prunedDock);
-            }
-            if (!dockApps.isEmpty()) {
-                return;
-            }
-        }
-
-        // Seed default dock from allowed apps (up to 5 slots)
-        String[] preferred = {
-                "com.android.dialer",
-                "com.android.mms",
-                "com.android.camera2",
-                "com.android.settings",
-                "com.android.gallery3d"
-        };
-        for (String pkg : preferred) {
-            AppInfo match = byPackage.get(pkg);
-            if (match != null && !dockApps.contains(match)) {
-                dockApps.add(match);
-                if (dockApps.size() >= LauncherPreferences.MAX_DOCK_SLOTS) {
-                    break;
-                }
-            }
-        }
-        for (AppInfo app : allApps) {
-            if (!dockApps.contains(app)) {
-                dockApps.add(app);
-                if (dockApps.size() >= LauncherPreferences.MAX_DOCK_SLOTS) {
-                    break;
-                }
-            }
-        }
-        List<String> seeded = new ArrayList<>();
-        for (AppInfo app : dockApps) {
-            seeded.add(app.getPackageName());
-        }
-        if (!seeded.isEmpty()) {
-            launcherPrefs.setDockPackages(seeded);
-        }
     }
 
     private void refreshHomeTilesFromPrefs() {
@@ -1654,43 +1737,41 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         }
 
         SharedPreferences rawPrefs = getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE);
-        Set<String> knownPackages = rawPrefs.getStringSet(KEY_HOME_TILE_KNOWN_PACKAGES, null);
         Set<String> allAllowedSet = byPackage.keySet();
+        Set<Integer> widgetPages = getPagesWithWidgets();
 
-        List<String> savedTiles = launcherPrefs.getHomeTilePackages();
-        List<AppInfo> updated = new ArrayList<>();
-        if (savedTiles.isEmpty()) {
-            int limit = Math.min(allApps.size(), 8);
-            List<String> seeded = new ArrayList<>();
-            for (int i = 0; i < limit; i++) {
-                AppInfo app = allApps.get(i);
-                updated.add(app);
-                seeded.add(app.getPackageName());
-            }
-            if (!seeded.isEmpty()) {
-                launcherPrefs.setHomeTilePackages(seeded);
-            }
-        } else {
-            List<String> pruned = new ArrayList<>();
-            for (String pkg : savedTiles) {
-                AppInfo match = byPackage.get(pkg);
-                if (match != null && AppConfig.isAppAllowed(this, pkg) && !updated.contains(match)) {
-                    updated.add(match);
-                    pruned.add(pkg);
-                }
-            }
-            if (knownPackages != null) {
-                for (AppInfo app : allApps) {
-                    String pkg = app.getPackageName();
-                    if (!knownPackages.contains(pkg) && !pruned.contains(pkg)) {
-                        updated.add(app);
-                        pruned.add(pkg);
+        // One-time cleanup: clear legacy auto-dumped home tiles so apps start in the App Drawer only
+        final String keyCleanEmptyV2 = "home_clean_empty_v2";
+        if (!rawPrefs.getBoolean(keyCleanEmptyV2, false)) {
+            List<List<String>> empty = new ArrayList<>();
+            empty.add(new ArrayList<>());
+            launcherPrefs.setHomePagesLayout(empty);
+            rawPrefs.edit().putBoolean(keyCleanEmptyV2, true).apply();
+        }
+
+        List<List<String>> layout = launcherPrefs.getHomePagesLayout();
+        if (!HomePagesLayoutHelper.flatten(layout).isEmpty()) {
+            List<List<String>> cleaned = new ArrayList<>();
+            for (List<String> page : layout) {
+                List<String> kept = new ArrayList<>();
+                for (String pkg : page) {
+                    if (byPackage.containsKey(pkg) && AppConfig.isAppAllowed(this, pkg)) {
+                        kept.add(pkg);
                     }
                 }
+                cleaned.add(kept);
             }
-            if (pruned.size() != savedTiles.size() || updated.size() != savedTiles.size()) {
-                launcherPrefs.setHomeTilePackages(pruned);
+            // Rebalance strictly against each page's grid & widget capacity so nothing clips behind the search bar
+            int[] capacities = buildPageCapacities(Math.max(cleaned.size(), MAX_HOME_PAGES));
+            HomePagesLayoutHelper.CascadeResult rebalanced = HomePagesLayoutHelper.rebalancePages(
+                    cleaned, MAX_HOME_PAGES, capacities, widgetPages);
+            cleaned = rebalanced.pages;
+            if (!HomePagesLayoutHelper.encode(cleaned).equals(HomePagesLayoutHelper.encode(layout))) {
+                launcherPrefs.setHomePagesLayout(cleaned);
             }
+            layout = cleaned;
+        } else {
+            layout = HomePagesLayoutHelper.pruneEmptyPages(layout, widgetPages);
         }
 
         if (!allAllowedSet.isEmpty()) {
@@ -1698,8 +1779,244 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         }
 
         homeTileApps.clear();
-        homeTileApps.addAll(updated);
-        homePagerAdapter.updateHomeApps(new ArrayList<>(homeTileApps));
+        for (String pkg : HomePagesLayoutHelper.flatten(layout)) {
+            AppInfo match = byPackage.get(pkg);
+            if (match != null) {
+                homeTileApps.add(match);
+            }
+        }
+        homePagerAdapter.setPages(layout, byPackage);
+        clampHomeCurrentPage();
+        if (homePageIndicator != null && homeViewPager != null) {
+            homePageIndicator.syncFromPagerAdapter(homeViewPager);
+        }
+    }
+
+    private Set<Integer> getPagesWithWidgets() {
+        Set<Integer> result = new HashSet<>();
+        for (String widgetId : WidgetRegistry.getEnabledWidgetIds(this)) {
+            if (WidgetRegistry.WIDGET_AT_A_GLANCE.equals(widgetId)) {
+                continue;
+            }
+            result.add(WidgetRegistry.getWidgetPage(this, widgetId));
+        }
+        return result;
+    }
+
+    private void clampHomeCurrentPage() {
+        if (homeViewPager == null || homePagerAdapter == null) {
+            return;
+        }
+        int count = Math.max(1, homePagerAdapter.getItemCount());
+        int current = homeViewPager.getCurrentItem();
+        if (current >= count) {
+            homeViewPager.setCurrentItem(count - 1, false);
+        }
+    }
+
+    // --- Cross-slide Drag & Drop ---
+
+    private void startAppDrag(@NonNull AppInfo appInfo, @NonNull View iconView, boolean fromDrawer, int sourcePage) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        lastDraggedApp = appInfo;
+        dragMovedPastSlop = false;
+        tempSlideCreatedForDrag = false;
+        activeEdgeDirection = 0;
+
+        ModernAppAdapter.DragPayload payload =
+                new ModernAppAdapter.DragPayload(appInfo.getPackageName(), fromDrawer, sourcePage);
+        ClipData clip = ClipData.newPlainText("app_pkg", appInfo.getPackageName());
+        View.DragShadowBuilder shadow = new ModernAppAdapter.ScaledIconShadowBuilder(iconView);
+
+        if (fromDrawer) {
+            closeAppDrawer();
+        } else {
+            iconView.setAlpha(0.35f);
+            draggedViewRef = new WeakReference<>(iconView);
+        }
+
+        try {
+            iconView.startDragAndDrop(clip, shadow, payload, View.DRAG_FLAG_OPAQUE);
+        } catch (Exception e) {
+            Log.w(TAG, "startDragAndDrop failed", e);
+            restoreDraggedViewAlpha();
+            showAppContextSheet(appInfo);
+        }
+    }
+
+    private void setupHomeDropTarget() {
+        if (coordinatorLayout == null) {
+            return;
+        }
+        coordinatorLayout.setOnDragListener((v, event) -> {
+            Object local = event.getLocalState();
+            if (!(local instanceof ModernAppAdapter.DragPayload)) {
+                return false;
+            }
+            ModernAppAdapter.DragPayload payload = (ModernAppAdapter.DragPayload) local;
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_STARTED:
+                    dragStartX = -1f;
+                    dragStartY = -1f;
+                    dragMovedPastSlop = false;
+                    return true;
+
+                case DragEvent.ACTION_DRAG_LOCATION: {
+                    float x = event.getX();
+                    float y = event.getY();
+                    if (dragStartX < 0f || dragStartY < 0f) {
+                        dragStartX = x;
+                        dragStartY = y;
+                    } else if (!dragMovedPastSlop
+                            && Math.hypot(x - dragStartX, y - dragStartY) > touchSlop) {
+                        dragMovedPastSlop = true;
+                    }
+                    handleDragEdgeDwell(x, v.getWidth());
+                    return true;
+                }
+
+                case DragEvent.ACTION_DRAG_EXITED:
+                    cancelEdgeDwell();
+                    return true;
+
+                case DragEvent.ACTION_DROP: {
+                    cancelEdgeDwell();
+                    if (!AppConfig.isAppAllowed(this, payload.packageName)) {
+                        return false;
+                    }
+                    int targetPage = homeViewPager != null ? homeViewPager.getCurrentItem() : 0;
+                    List<List<String>> currentPages = launcherPrefs.getHomePagesLayout();
+                    int[] capacities = buildPageCapacities(Math.max(currentPages.size(), targetPage + 1));
+                    HomePagesLayoutHelper.CascadeResult result = HomePagesLayoutHelper.insertAndCascadeOverflow(
+                            currentPages,
+                            payload.packageName,
+                            targetPage,
+                            MAX_HOME_PAGES,
+                            capacities,
+                            getPagesWithWidgets()
+                    );
+                    if (result.overflowDropped) {
+                        Toast.makeText(this,
+                                "Home pages are full (max " + MAX_HOME_PAGES + " pages)",
+                                Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
+                    if (result.overflowedToNextSlide && result.firstOverflowTargetPage >= 0) {
+                        Toast.makeText(this,
+                                "Moved overflow app to page " + (result.firstOverflowTargetPage + 1),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    launcherPrefs.setHomePagesLayout(result.pages);
+                    applyPagesToAdapter(result.pages);
+                    return true;
+                }
+
+                case DragEvent.ACTION_DRAG_ENDED: {
+                    cancelEdgeDwell();
+                    tempSlideCreatedForDrag = false;
+                    restoreDraggedViewAlpha();
+                    List<List<String>> pruned = HomePagesLayoutHelper.pruneEmptyPages(
+                            launcherPrefs.getHomePagesLayout(), getPagesWithWidgets());
+                    launcherPrefs.setHomePagesLayout(pruned);
+                    applyPagesToAdapter(pruned);
+
+                    if (!event.getResult() && !dragMovedPastSlop && lastDraggedApp != null) {
+                        AppInfo target = lastDraggedApp;
+                        lastDraggedApp = null;
+                        showAppContextSheet(target);
+                    } else {
+                        lastDraggedApp = null;
+                    }
+                    return true;
+                }
+
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void handleDragEdgeDwell(float x, int width) {
+        if (homeViewPager == null || homePagerAdapter == null || dragHandler == null || width <= 0) {
+            return;
+        }
+        int current = homeViewPager.getCurrentItem();
+        int count = homePagerAdapter.getItemCount();
+
+        if (x < dragEdgeZonePx && current > 0) {
+            if (activeEdgeDirection != -1) {
+                cancelEdgeDwell();
+                activeEdgeDirection = -1;
+                showDragEdgeIndicator(dragEdgeLeft, true);
+                dragHandler.postDelayed(leftEdgeDwellRunnable, DRAG_EDGE_DWELL_MS);
+            }
+        } else if (x > width - dragEdgeZonePx
+                && (current < count - 1 || (!tempSlideCreatedForDrag && count < MAX_HOME_PAGES))) {
+            if (activeEdgeDirection != 1) {
+                cancelEdgeDwell();
+                activeEdgeDirection = 1;
+                showDragEdgeIndicator(dragEdgeRight, true);
+                dragHandler.postDelayed(rightEdgeDwellRunnable, DRAG_EDGE_DWELL_MS);
+            }
+        } else {
+            cancelEdgeDwell();
+        }
+    }
+
+    private void cancelEdgeDwell() {
+        activeEdgeDirection = 0;
+        if (dragHandler != null) {
+            dragHandler.removeCallbacks(leftEdgeDwellRunnable);
+            dragHandler.removeCallbacks(rightEdgeDwellRunnable);
+        }
+        showDragEdgeIndicator(dragEdgeLeft, false);
+        showDragEdgeIndicator(dragEdgeRight, false);
+    }
+
+    private void showDragEdgeIndicator(@Nullable View indicator, boolean show) {
+        if (indicator == null) {
+            return;
+        }
+        indicator.animate().cancel();
+        if (show) {
+            indicator.setVisibility(View.VISIBLE);
+            indicator.animate().alpha(0.85f).setDuration(140L).start();
+        } else {
+            indicator.animate().alpha(0f).setDuration(120L)
+                    .withEndAction(() -> indicator.setVisibility(View.GONE))
+                    .start();
+        }
+    }
+
+    private void restoreDraggedViewAlpha() {
+        if (draggedViewRef != null) {
+            View v = draggedViewRef.get();
+            if (v != null) {
+                v.setAlpha(1f);
+            }
+            draggedViewRef = null;
+        }
+    }
+
+    private void applyPagesToAdapter(@NonNull List<List<String>> layout) {
+        if (homePagerAdapter == null) {
+            return;
+        }
+        Map<String, AppInfo> byPkg = new HashMap<>();
+        for (AppInfo app : allApps) {
+            byPkg.put(app.getPackageName(), app);
+        }
+        homeTileApps.clear();
+        for (String pkg : HomePagesLayoutHelper.flatten(layout)) {
+            AppInfo match = byPkg.get(pkg);
+            if (match != null) {
+                homeTileApps.add(match);
+            }
+        }
+        homePagerAdapter.setPages(layout, byPkg);
+        clampHomeCurrentPage();
         if (homePageIndicator != null && homeViewPager != null) {
             homePageIndicator.syncFromPagerAdapter(homeViewPager);
         }
@@ -1729,6 +2046,11 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                 @Override
                 public void onOpenWallpaperStyle() {
                     openWallpaperStyle();
+                }
+
+                @Override
+                public void onOpenApps() {
+                    openAppDrawer();
                 }
 
                 @Override
@@ -1879,7 +2201,18 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         AppContextBottomSheet.show(this, appInfo, new AppContextBottomSheet.AppContextListener() {
             @Override
             public void onPinStateChanged(@NonNull AppInfo app, boolean isPinnedToHome) {
-                refreshHomeTilesFromPrefs();
+                List<List<String>> layout = launcherPrefs.getHomePagesLayout();
+                List<List<String>> updated;
+                if (isPinnedToHome) {
+                    int target = homeViewPager != null ? homeViewPager.getCurrentItem() : 0;
+                    updated = HomePagesLayoutHelper.moveAppToPage(
+                            layout, app.getPackageName(), target, MAX_HOME_PAGES, getPagesWithWidgets());
+                } else {
+                    updated = HomePagesLayoutHelper.removeApp(
+                            layout, app.getPackageName(), getPagesWithWidgets());
+                }
+                launcherPrefs.setHomePagesLayout(updated);
+                applyPagesToAdapter(updated);
             }
 
             @Override
@@ -1888,6 +2221,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                 if (dockAdapter != null) {
                     dockAdapter.updateDockApps(new ArrayList<>(dockApps));
                 }
+                updateDockVisibility();
             }
 
             @Override
@@ -1922,7 +2256,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     private void openWallpaperStyle() {
         try {
             Intent intent = new Intent(this, WallpaperStyleActivity.class);
-            startActivity(intent);
+            wallpaperStyleLauncher.launch(intent);
             if (!AdvancedAnimationUtils.isReducedMotion(this)) {
                 overridePendingTransition(R.anim.slide_up_fade_in, android.R.anim.fade_out);
             }
@@ -2005,8 +2339,28 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                     }
                 })
                 .setPositiveButton("Save", (dialog, which) -> {
-                    launcherPrefs.setHomeTilePackages(current);
-                    refreshHomeTilesFromPrefs();
+                    Set<String> selected = new HashSet<>(current);
+                    List<List<String>> layout = launcherPrefs.getHomePagesLayout();
+                    List<List<String>> updated = new ArrayList<>();
+                    Set<String> kept = new HashSet<>();
+                    for (List<String> page : layout) {
+                        List<String> newPage = new ArrayList<>();
+                        for (String pkg : page) {
+                            if (selected.contains(pkg) && kept.add(pkg)) {
+                                newPage.add(pkg);
+                            }
+                        }
+                        updated.add(newPage);
+                    }
+                    for (String pkg : current) {
+                        if (kept.add(pkg)) {
+                            updated.get(0).add(pkg);
+                        }
+                    }
+                    HomePagesLayoutHelper.CascadeResult rebalanced = HomePagesLayoutHelper.rebalancePages(
+                            updated, MAX_HOME_PAGES, buildPageCapacities(updated.size()), getPagesWithWidgets());
+                    launcherPrefs.setHomePagesLayout(rebalanced.pages);
+                    applyPagesToAdapter(rebalanced.pages);
                     Toast.makeText(this, "Home screen tiles updated", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -2074,9 +2428,6 @@ public class ModernLauncherActivity extends BaseKioskActivity {
             }
 
             if (intent != null) {
-                AppUsageTracker.recordLaunch(this, appInfo.getPackageName());
-                refreshSuggestedApps();
-
                 if (AdvancedAnimationUtils.isReducedMotion(this)) {
                     startActivity(intent);
                 } else {
@@ -2136,6 +2487,7 @@ public class ModernLauncherActivity extends BaseKioskActivity {
         }
 
         MdmPolicySyncManager.applyManagedRestrictions(this);
+        SystemControlManager.enforceCurrentPolicies(this);
 
         String currentSig = buildAppsConfigSignature();
         if (!currentSig.equals(lastAppsConfigSignature)) {
@@ -2373,7 +2725,62 @@ public class ModernLauncherActivity extends BaseKioskActivity {
     }
 
     @Override
+    protected void onPause() {
+        cancelEdgeDwell();
+        restoreDraggedViewAlpha();
+        super.onPause();
+    }
+
+    private void enableHighRefreshRate() {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Display display = getDisplay();
+                if (display != null) {
+                    Display.Mode current = display.getMode();
+                    Display.Mode best = current;
+                    for (Display.Mode mode : display.getSupportedModes()) {
+                        if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                                && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                                && mode.getRefreshRate() > best.getRefreshRate()) {
+                            best = mode;
+                        }
+                    }
+                    if (best.getModeId() != current.getModeId()) {
+                        lp.preferredDisplayModeId = best.getModeId();
+                        getWindow().setAttributes(lp);
+                    }
+                }
+            } else {
+                Display display = getWindowManager().getDefaultDisplay();
+                if (display != null) {
+                    float bestRate = 60f;
+                    for (Display.Mode mode : display.getSupportedModes()) {
+                        if (mode.getRefreshRate() > bestRate) {
+                            bestRate = mode.getRefreshRate();
+                        }
+                    }
+                    lp.preferredRefreshRate = bestRate;
+                    getWindow().setAttributes(lp);
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to set high refresh rate: " + e.getMessage());
+        }
+    }
+
+    @Override
     protected void onDestroyKiosk() {
+        if (appDrawerContainer != null
+                && appDrawerContainer.getLayerType() != View.LAYER_TYPE_NONE) {
+            appDrawerContainer.setLayerType(View.LAYER_TYPE_NONE, null);
+        }
+        cancelEdgeDwell();
+        if (dragHandler != null) {
+            dragHandler.removeCallbacksAndMessages(null);
+            dragHandler = null;
+        }
+        restoreDraggedViewAlpha();
         if (launcherPrefs != null && prefChangeListener != null) {
             launcherPrefs.unregisterListener(prefChangeListener);
             prefChangeListener = null;
@@ -2385,6 +2792,10 @@ public class ModernLauncherActivity extends BaseKioskActivity {
                 Log.w(TAG, "Error unregistering app refresh receiver", e);
             }
             appRefreshReceiverRegistered = false;
+        }
+        if (velocityTracker != null) {
+            velocityTracker.recycle();
+            velocityTracker = null;
         }
         if (backgroundExecutor != null) {
             backgroundExecutor.shutdown();

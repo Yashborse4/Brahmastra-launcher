@@ -19,7 +19,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.example.brahmastra.R;
+import com.example.brahmastra.utils.LauncherPreferences;
 import com.example.brahmastra.utils.MonetColorScheme;
+import com.example.brahmastra.utils.WidgetStyleHelper;
 import com.example.brahmastra.widgets.WidgetRegistry;
 import com.google.android.material.card.MaterialCardView;
 
@@ -36,9 +38,12 @@ import java.util.Locale;
  */
 public class PixelClockWidgetView extends FrameLayout {
 
-    public static final String STYLE_STACKED = "stacked";
-    public static final String STYLE_COMPACT = "compact";
-    public static final String STYLE_ANALOG = "analog";
+    public static final String STYLE_STACKED = LauncherPreferences.CLOCK_STACKED;
+    public static final String STYLE_COMPACT = LauncherPreferences.CLOCK_COMPACT;
+    public static final String STYLE_ANALOG = LauncherPreferences.CLOCK_ANALOG;
+    public static final String STYLE_IOS_GLASS = LauncherPreferences.CLOCK_IOS_GLASS;
+    public static final String STYLE_EDITORIAL_SERIF = LauncherPreferences.CLOCK_EDITORIAL_SERIF;
+    public static final String STYLE_DIGITAL_MONO = LauncherPreferences.CLOCK_DIGITAL_MONO;
 
     private LinearLayout stackedContainer;
     private TextView stackedHour;
@@ -63,10 +68,17 @@ public class PixelClockWidgetView extends FrameLayout {
         @Override
         public void run() {
             refreshTime();
-            long delay = STYLE_ANALOG.equals(currentStyle) && !previewMode ? 1000L : 30_000L;
-            tickerHandler.postDelayed(this, delay);
+            tickerHandler.postDelayed(this, getTickDelayMs());
         }
     };
+
+    private long getTickDelayMs() {
+        if (previewMode) {
+            return 30_000L;
+        }
+        boolean showSec = getContext() != null && LauncherPreferences.getInstance(getContext()).isShowClockSeconds();
+        return (STYLE_ANALOG.equals(currentStyle) || showSec) ? 1000L : 30_000L;
+    }
 
     public PixelClockWidgetView(Context context) {
         super(context);
@@ -111,44 +123,105 @@ public class PixelClockWidgetView extends FrameLayout {
         Context ctx = getContext();
         if (ctx == null) return;
         MonetColorScheme scheme = MonetColorScheme.fromPreferences(ctx);
-        if (compactContainer != null) {
-            compactContainer.setCardBackgroundColor(scheme.primaryContainer);
-            compactContainer.setStrokeColor(scheme.outlineVariant);
-        }
+        LauncherPreferences prefs = LauncherPreferences.getInstance(ctx);
+        String surface = STYLE_IOS_GLASS.equals(currentStyle)
+                ? WidgetStyleHelper.SURFACE_GLASS
+                : (STYLE_DIGITAL_MONO.equals(currentStyle)
+                    ? WidgetStyleHelper.SURFACE_OUTLINE
+                    : prefs.getWidgetSurface());
+        WidgetStyleHelper.applyWidgetSurface(compactContainer, scheme, surface, prefs.getWidgetCornerRadius());
         if (compactTime != null) {
-            compactTime.setTextColor(scheme.onPrimaryContainer);
+            compactTime.setTextColor(STYLE_IOS_GLASS.equals(currentStyle) ? Color.WHITE : scheme.onSurface);
         }
         if (compactDay != null) {
             compactDay.setTextColor(scheme.primary);
         }
         if (compactDate != null) {
-            compactDate.setTextColor(scheme.onPrimaryContainer);
+            compactDate.setTextColor(STYLE_IOS_GLASS.equals(currentStyle) ? 0xE6FFFFFF : scheme.onSurfaceVariant);
         }
         if (analogClockView != null) {
             analogClockView.refreshThemeColors();
         }
+        applyTypographyAndAlignment();
     }
 
     public void setClockStyle(@Nullable String style) {
-        if (STYLE_COMPACT.equals(style)) {
-            currentStyle = STYLE_COMPACT;
-        } else if (STYLE_ANALOG.equals(style)) {
-            currentStyle = STYLE_ANALOG;
+        if (STYLE_COMPACT.equals(style)
+                || STYLE_ANALOG.equals(style)
+                || STYLE_IOS_GLASS.equals(style)
+                || STYLE_EDITORIAL_SERIF.equals(style)
+                || STYLE_DIGITAL_MONO.equals(style)) {
+            currentStyle = style;
         } else {
             currentStyle = STYLE_STACKED;
         }
 
+        boolean showStacked = STYLE_STACKED.equals(currentStyle) || STYLE_EDITORIAL_SERIF.equals(currentStyle);
+        boolean showCompact = STYLE_COMPACT.equals(currentStyle)
+                || STYLE_IOS_GLASS.equals(currentStyle)
+                || STYLE_DIGITAL_MONO.equals(currentStyle);
+        boolean showAnalog = STYLE_ANALOG.equals(currentStyle);
+
         if (stackedContainer != null) {
-            stackedContainer.setVisibility(STYLE_STACKED.equals(currentStyle) ? VISIBLE : GONE);
+            stackedContainer.setVisibility(showStacked ? VISIBLE : GONE);
         }
         if (compactContainer != null) {
-            compactContainer.setVisibility(STYLE_COMPACT.equals(currentStyle) ? VISIBLE : GONE);
+            compactContainer.setVisibility(showCompact ? VISIBLE : GONE);
         }
         if (analogContainer != null) {
-            analogContainer.setVisibility(STYLE_ANALOG.equals(currentStyle) ? VISIBLE : GONE);
+            analogContainer.setVisibility(showAnalog ? VISIBLE : GONE);
         }
+        refreshThemeColors();
         refreshTime();
         rescheduleTicker();
+    }
+
+    private void applyTypographyAndAlignment() {
+        Context ctx = getContext();
+        if (ctx == null) return;
+        LauncherPreferences prefs = LauncherPreferences.getInstance(ctx);
+        String fontId = prefs.getClockFont();
+        if (STYLE_EDITORIAL_SERIF.equals(currentStyle) && WidgetStyleHelper.FONT_SANS.equals(fontId)) {
+            fontId = WidgetStyleHelper.FONT_SERIF;
+        } else if (STYLE_DIGITAL_MONO.equals(currentStyle) && WidgetStyleHelper.FONT_SANS.equals(fontId)) {
+            fontId = WidgetStyleHelper.FONT_MONO;
+        }
+        android.graphics.Typeface tf = WidgetStyleHelper.resolveTypeface(fontId);
+        float scale = WidgetStyleHelper.resolveClockSizeScale(prefs.getClockSize());
+        int gravity = WidgetStyleHelper.resolveGravity(prefs.getClockAlignment());
+
+        if (stackedContainer != null) {
+            stackedContainer.setGravity(gravity);
+        }
+        if (stackedHour != null) {
+            stackedHour.setTypeface(tf);
+            stackedHour.setGravity(gravity);
+            stackedHour.setTextSize((previewMode ? 34f : 52f) * scale);
+        }
+        if (stackedMinute != null) {
+            stackedMinute.setTypeface(tf);
+            stackedMinute.setGravity(gravity);
+            stackedMinute.setTextSize((previewMode ? 34f : 52f) * scale);
+        }
+        if (stackedDate != null) {
+            stackedDate.setGravity(gravity);
+        }
+        if (compactTime != null) {
+            compactTime.setTypeface(tf);
+            compactTime.setGravity(gravity);
+            compactTime.setTextSize((previewMode ? 26f : 38f) * scale);
+        }
+        if (compactDay != null) {
+            compactDay.setGravity(gravity);
+        }
+        if (compactDate != null) {
+            compactDate.setGravity(gravity);
+        }
+        if (analogClockView != null && !previewMode) {
+            int sizePx = Math.round(168f * scale * getResources().getDisplayMetrics().density);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sizePx, sizePx, gravity | Gravity.CENTER_VERTICAL);
+            analogClockView.setLayoutParams(lp);
+        }
     }
 
     @NonNull
@@ -182,8 +255,12 @@ public class PixelClockWidgetView extends FrameLayout {
     }
 
     private void applyDateVisibility() {
-        boolean effectiveShow = previewMode || showDate;
-        if (!previewMode && !showDateExplicitlySet && getContext() != null) {
+        String dateFormat = getContext() != null
+                ? LauncherPreferences.getInstance(getContext()).getClockDateFormat()
+                : WidgetStyleHelper.DATE_FULL;
+        boolean hiddenByUser = WidgetStyleHelper.DATE_HIDDEN.equals(dateFormat);
+        boolean effectiveShow = !hiddenByUser && (previewMode || showDate);
+        if (!hiddenByUser && !previewMode && !showDateExplicitlySet && getContext() != null) {
             boolean atAGlanceOnPage0 = WidgetRegistry.isWidgetEnabled(getContext(), WidgetRegistry.WIDGET_AT_A_GLANCE)
                     && WidgetRegistry.getWidgetPage(getContext(), WidgetRegistry.WIDGET_AT_A_GLANCE) == 0;
             effectiveShow = !atAGlanceOnPage0;
@@ -191,36 +268,37 @@ public class PixelClockWidgetView extends FrameLayout {
         if (stackedDate != null) {
             stackedDate.setVisibility(effectiveShow ? VISIBLE : GONE);
         }
+        if (compactDate != null) {
+            compactDate.setVisibility(hiddenByUser ? GONE : VISIBLE);
+        }
     }
 
     public void setPreviewMode(boolean preview) {
         this.previewMode = preview;
         applyDateVisibility();
-        if (analogClockView != null) {
-            int sizeDp = preview ? 112 : 168;
-            int sizePx = Math.round(sizeDp * getResources().getDisplayMetrics().density);
+        if (analogClockView != null && preview) {
+            int sizePx = Math.round(112f * getResources().getDisplayMetrics().density);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(sizePx, sizePx, Gravity.CENTER);
             analogClockView.setLayoutParams(lp);
         }
-        if (stackedHour != null && stackedMinute != null) {
-            float sp = preview ? 34f : 57f;
-            stackedHour.setTextSize(sp);
-            stackedMinute.setTextSize(sp);
-        }
-        if (compactTime != null) {
-            compactTime.setTextSize(preview ? 28f : 40f);
-        }
+        applyTypographyAndAlignment();
         rescheduleTicker();
     }
 
     public void refreshTime() {
+        Context ctx = getContext();
+        LauncherPreferences prefs = ctx != null ? LauncherPreferences.getInstance(ctx) : null;
+        boolean use24h = prefs != null && prefs.isUse24HourClock();
+        boolean showSeconds = prefs != null && prefs.isShowClockSeconds();
+        String datePattern = WidgetStyleHelper.resolveDatePattern(
+                prefs != null ? prefs.getClockDateFormat() : WidgetStyleHelper.DATE_FULL);
+
         Date now = new Date();
-        SimpleDateFormat hourFmt = new SimpleDateFormat("hh", Locale.getDefault());
+        SimpleDateFormat hourFmt = new SimpleDateFormat(WidgetStyleHelper.resolveStackedHourPattern(use24h), Locale.getDefault());
         SimpleDateFormat minFmt = new SimpleDateFormat("mm", Locale.getDefault());
-        SimpleDateFormat timeFmt = new SimpleDateFormat("h:mm a", Locale.getDefault());
-        SimpleDateFormat fullDateFmt = new SimpleDateFormat("EEEE, MMMM d", Locale.getDefault());
+        SimpleDateFormat timeFmt = new SimpleDateFormat(WidgetStyleHelper.resolveTimePattern(use24h, showSeconds), Locale.getDefault());
         SimpleDateFormat dayFmt = new SimpleDateFormat("EEEE", Locale.getDefault());
-        SimpleDateFormat shortDateFmt = new SimpleDateFormat("MMM d", Locale.getDefault());
+        SimpleDateFormat dateFmt = datePattern.isEmpty() ? null : new SimpleDateFormat(datePattern, Locale.getDefault());
 
         if (stackedHour != null) {
             stackedHour.setText(hourFmt.format(now));
@@ -228,8 +306,8 @@ public class PixelClockWidgetView extends FrameLayout {
         if (stackedMinute != null) {
             stackedMinute.setText(minFmt.format(now));
         }
-        if (stackedDate != null) {
-            stackedDate.setText(fullDateFmt.format(now));
+        if (stackedDate != null && dateFmt != null) {
+            stackedDate.setText(dateFmt.format(now));
         }
         applyDateVisibility();
         if (compactTime != null) {
@@ -238,8 +316,8 @@ public class PixelClockWidgetView extends FrameLayout {
         if (compactDay != null) {
             compactDay.setText(dayFmt.format(now).toUpperCase(Locale.getDefault()));
         }
-        if (compactDate != null) {
-            compactDate.setText(shortDateFmt.format(now));
+        if (compactDate != null && dateFmt != null) {
+            compactDate.setText(dateFmt.format(now));
         }
         if (analogClockView != null && analogContainer != null && analogContainer.getVisibility() == VISIBLE) {
             analogClockView.invalidate();
@@ -249,8 +327,7 @@ public class PixelClockWidgetView extends FrameLayout {
     private void rescheduleTicker() {
         tickerHandler.removeCallbacks(tickerRunnable);
         if (isAttachedToWindow() && getVisibility() == VISIBLE) {
-            long delay = STYLE_ANALOG.equals(currentStyle) && !previewMode ? 1000L : 30_000L;
-            tickerHandler.postDelayed(tickerRunnable, delay);
+            tickerHandler.postDelayed(tickerRunnable, getTickDelayMs());
         }
     }
 

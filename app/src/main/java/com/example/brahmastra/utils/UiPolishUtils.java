@@ -17,6 +17,10 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
+
 /**
  * Material 3 UI polish helpers for Brahmastra Launcher:
  * - Uniform squircle / shape clipping
@@ -73,10 +77,13 @@ public final class UiPolishUtils {
         }
     }
 
+    private static final Map<Integer, RenderEffect> BLUR_CACHE = new HashMap<>();
+    private static final WeakHashMap<View, Integer> LAST_BLUR_BUCKET = new WeakHashMap<>();
+
     /**
      * Applies configurable RenderEffect blur (0..32dp from {@link LauncherPreferences#getDrawerBlurRadius()})
-     * scaled by drawer expansion {@code progress} (0..1). Resets to {@code null} when effective
-     * radius {@code <= 0.01f}. On API 29-30 safely leaves RenderEffect untouched (scrim handles contrast).
+     * scaled by drawer expansion {@code progress} (0..1), quantized to 2dp buckets with cached
+     * {@link RenderEffect} instances so {@code setRenderEffect} only runs when the bucket changes.
      */
     public static void applyDrawerBlur(@Nullable View targetView, float maxBlurRadiusDp, float progress) {
         if (targetView == null) {
@@ -86,14 +93,23 @@ public final class UiPolishUtils {
             float clampedDp = Math.max(0f, Math.min(MAX_DRAWER_BLUR_DP, maxBlurRadiusDp));
             float clampedProgress = Math.max(0f, Math.min(1f, progress));
             float effectiveDp = clampedDp * clampedProgress;
-            if (effectiveDp <= 0.01f) {
+            int bucketDp = effectiveDp <= 0.5f ? 0 : Math.round(effectiveDp / 2f) * 2;
+            Integer lastBucket = LAST_BLUR_BUCKET.get(targetView);
+            if (lastBucket != null && lastBucket == bucketDp) {
+                return;
+            }
+            LAST_BLUR_BUCKET.put(targetView, bucketDp);
+            if (bucketDp <= 0) {
                 targetView.setRenderEffect(null);
             } else {
-                float density = targetView.getResources().getDisplayMetrics().density;
-                float radiusPx = Math.max(0.5f, effectiveDp * density);
-                targetView.setRenderEffect(
-                        RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
-                );
+                RenderEffect cached = BLUR_CACHE.get(bucketDp);
+                if (cached == null) {
+                    float density = targetView.getResources().getDisplayMetrics().density;
+                    float radiusPx = Math.max(0.5f, bucketDp * density);
+                    cached = RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP);
+                    BLUR_CACHE.put(bucketDp, cached);
+                }
+                targetView.setRenderEffect(cached);
             }
         }
     }
@@ -114,7 +130,11 @@ public final class UiPolishUtils {
      */
     public static void clearBlur(@Nullable View targetView) {
         if (targetView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            targetView.setRenderEffect(null);
+            Integer lastBucket = LAST_BLUR_BUCKET.get(targetView);
+            if (lastBucket == null || lastBucket != 0) {
+                LAST_BLUR_BUCKET.put(targetView, 0);
+                targetView.setRenderEffect(null);
+            }
         }
     }
 

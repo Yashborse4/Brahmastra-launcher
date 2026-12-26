@@ -39,11 +39,18 @@ public final class ThemedIconHelper {
         }
     };
 
+    private static volatile Boolean cachedThemedEnabled;
+    private static volatile MonetColorScheme cachedScheme;
+    private static volatile String cachedShapeId;
+
     private ThemedIconHelper() {
     }
 
     public static void clearCache() {
         THEMED_CACHE.evictAll();
+        cachedThemedEnabled = null;
+        cachedScheme = null;
+        cachedShapeId = null;
     }
 
     @Nullable
@@ -53,15 +60,27 @@ public final class ThemedIconHelper {
         if (rawIcon == null) {
             return null;
         }
-        LauncherPreferences prefs = LauncherPreferences.getInstance(context);
-        if (!prefs.isThemedIconsEnabled()) {
+        Boolean enabled = cachedThemedEnabled;
+        if (enabled == null) {
+            LauncherPreferences prefs = LauncherPreferences.getInstance(context);
+            enabled = prefs.isThemedIconsEnabled();
+            cachedThemedEnabled = enabled;
+        }
+        if (!enabled) {
             return rawIcon;
         }
 
-        MonetColorScheme scheme = MonetColorScheme.fromPreferences(context);
+        MonetColorScheme scheme = cachedScheme;
+        String shapeId = cachedShapeId;
+        if (scheme == null || shapeId == null) {
+            LauncherPreferences prefs = LauncherPreferences.getInstance(context);
+            scheme = MonetColorScheme.fromPreferences(context);
+            shapeId = prefs.getIconShape();
+            cachedScheme = scheme;
+            cachedShapeId = shapeId;
+        }
         int containerColor = scheme.primaryContainer;
         int glyphColor = scheme.onPrimaryContainer;
-        String shapeId = prefs.getIconShape();
 
         String cacheKey = packageName + "|" + shapeId + "|" + scheme.cacheKey();
         Drawable cached = THEMED_CACHE.get(cacheKey);

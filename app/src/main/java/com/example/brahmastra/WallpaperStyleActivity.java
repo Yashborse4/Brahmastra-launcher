@@ -38,6 +38,7 @@ import com.example.brahmastra.utils.ThemeHelper;
 import com.example.brahmastra.utils.ThemedIconHelper;
 import com.example.brahmastra.utils.UiPolishUtils;
 import com.example.brahmastra.utils.WallpaperPresetRegistry;
+import com.example.brahmastra.utils.WidgetStyleHelper;
 import com.example.brahmastra.views.MonetSwatchView;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
@@ -65,6 +66,9 @@ import java.util.concurrent.Executors;
  */
 public class WallpaperStyleActivity extends BaseKioskActivity {
 
+    public static final String EXTRA_ACTION = "extra_style_action";
+    public static final String ACTION_CUSTOMIZE_HOME_TILES = "action_customize_home_tiles";
+    public static final String ACTION_MANAGE_WIDGETS = "action_manage_widgets";
     private static final String STATE_SCROLL_Y = "state_scroll_y";
 
     private LauncherPreferences prefs;
@@ -110,6 +114,16 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
     private ChipGroup chipGroupIconShape;
     private MaterialButtonToggleGroup toggleGridPreset;
     private ChipGroup chipGroupClockStyle;
+    private ChipGroup chipGroupClockFont;
+    private MaterialButtonToggleGroup toggleClockSize;
+    private MaterialButtonToggleGroup toggleClockAlignment;
+    private MaterialSwitch switchClock24h;
+    private MaterialSwitch switchClockSeconds;
+    private ChipGroup chipGroupClockDateFormat;
+    private ChipGroup chipGroupWidgetSurface;
+    private ChipGroup chipGroupWidgetRadius;
+    private MaterialButtonToggleGroup toggleIconSize;
+    private ChipGroup chipGroupLabelFont;
     private MaterialSwitch switchHomeLabels;
     private Slider sliderDrawerBlur;
     private TextView textBlurValue;
@@ -234,6 +248,16 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
         chipGroupIconShape = findViewById(R.id.chipGroupIconShape);
         toggleGridPreset = findViewById(R.id.toggleGridPreset);
         chipGroupClockStyle = findViewById(R.id.chipGroupClockStyle);
+        chipGroupClockFont = findViewById(R.id.chipGroupClockFont);
+        toggleClockSize = findViewById(R.id.toggleClockSize);
+        toggleClockAlignment = findViewById(R.id.toggleClockAlignment);
+        switchClock24h = findViewById(R.id.switchClock24h);
+        switchClockSeconds = findViewById(R.id.switchClockSeconds);
+        chipGroupClockDateFormat = findViewById(R.id.chipGroupClockDateFormat);
+        chipGroupWidgetSurface = findViewById(R.id.chipGroupWidgetSurface);
+        chipGroupWidgetRadius = findViewById(R.id.chipGroupWidgetRadius);
+        toggleIconSize = findViewById(R.id.toggleIconSize);
+        chipGroupLabelFont = findViewById(R.id.chipGroupLabelFont);
         switchHomeLabels = findViewById(R.id.switchHomeLabels);
         sliderDrawerBlur = findViewById(R.id.sliderDrawerBlur);
         textBlurValue = findViewById(R.id.textBlurValue);
@@ -241,6 +265,25 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
         sliderDrawerOpacity = findViewById(R.id.sliderDrawerOpacity);
         textOpacityValue = findViewById(R.id.textOpacityValue);
         toggleAnimationSpeed = findViewById(R.id.toggleAnimationSpeed);
+
+        View cardAddHomeApps = findViewById(R.id.cardShortcutAddHomeApps);
+        if (cardAddHomeApps != null) {
+            cardAddHomeApps.setOnClickListener(v -> {
+                UiPolishUtils.performTapHaptic(v);
+                Intent data = new Intent().putExtra(EXTRA_ACTION, ACTION_CUSTOMIZE_HOME_TILES);
+                setResult(RESULT_OK, data);
+                finish();
+            });
+        }
+        View cardManageWidgets = findViewById(R.id.cardShortcutManageWidgets);
+        if (cardManageWidgets != null) {
+            cardManageWidgets.setOnClickListener(v -> {
+                UiPolishUtils.performTapHaptic(v);
+                Intent data = new Intent().putExtra(EXTRA_ACTION, ACTION_MANAGE_WIDGETS);
+                setResult(RESULT_OK, data);
+                finish();
+            });
+        }
     }
 
     private void applyEdgeToEdgeInsets() {
@@ -461,8 +504,118 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
                 style = LauncherPreferences.CLOCK_COMPACT;
             } else if (id == R.id.chipClockAnalog) {
                 style = LauncherPreferences.CLOCK_ANALOG;
+            } else if (id == R.id.chipClockIosGlass) {
+                style = LauncherPreferences.CLOCK_IOS_GLASS;
+            } else if (id == R.id.chipClockEditorial) {
+                style = LauncherPreferences.CLOCK_EDITORIAL_SERIF;
+            } else if (id == R.id.chipClockMono) {
+                style = LauncherPreferences.CLOCK_DIGITAL_MONO;
             }
             prefs.setClockStyle(style);
+            updateLivePreview(false);
+        });
+
+        chipGroupClockFont.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (bindingControls || checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            UiPolishUtils.performTapHaptic(group);
+            String font = WidgetStyleHelper.FONT_SANS;
+            if (id == R.id.chipClockFontLight) font = WidgetStyleHelper.FONT_LIGHT;
+            else if (id == R.id.chipClockFontBold) font = WidgetStyleHelper.FONT_BOLD;
+            else if (id == R.id.chipClockFontCondensed) font = WidgetStyleHelper.FONT_CONDENSED;
+            else if (id == R.id.chipClockFontSerif) font = WidgetStyleHelper.FONT_SERIF;
+            else if (id == R.id.chipClockFontMono) font = WidgetStyleHelper.FONT_MONO;
+            prefs.setClockFont(font);
+            updateLivePreview(false);
+        });
+
+        toggleClockSize.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (bindingControls || !isChecked) return;
+            UiPolishUtils.performTapHaptic(group);
+            String size = WidgetStyleHelper.SIZE_REGULAR;
+            if (checkedId == R.id.btnClockSizeSmall) size = WidgetStyleHelper.SIZE_COMPACT;
+            else if (checkedId == R.id.btnClockSizeLarge) size = WidgetStyleHelper.SIZE_LARGE;
+            prefs.setClockSize(size);
+            updateLivePreview(false);
+        });
+
+        toggleClockAlignment.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (bindingControls || !isChecked) return;
+            UiPolishUtils.performTapHaptic(group);
+            String align = WidgetStyleHelper.ALIGN_CENTER;
+            if (checkedId == R.id.btnClockAlignLeft) align = WidgetStyleHelper.ALIGN_LEFT;
+            else if (checkedId == R.id.btnClockAlignRight) align = WidgetStyleHelper.ALIGN_RIGHT;
+            prefs.setClockAlignment(align);
+            updateLivePreview(false);
+        });
+
+        switchClock24h.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (bindingControls) return;
+            UiPolishUtils.performTapHaptic(btn);
+            prefs.setUse24HourClock(isChecked);
+            updateLivePreview(false);
+        });
+
+        switchClockSeconds.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (bindingControls) return;
+            UiPolishUtils.performTapHaptic(btn);
+            prefs.setShowClockSeconds(isChecked);
+            updateLivePreview(false);
+        });
+
+        chipGroupClockDateFormat.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (bindingControls || checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            UiPolishUtils.performTapHaptic(group);
+            String fmt = WidgetStyleHelper.DATE_FULL;
+            if (id == R.id.chipDateShort) fmt = WidgetStyleHelper.DATE_SHORT;
+            else if (id == R.id.chipDateHidden) fmt = WidgetStyleHelper.DATE_HIDDEN;
+            prefs.setClockDateFormat(fmt);
+            updateLivePreview(false);
+        });
+
+        chipGroupWidgetSurface.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (bindingControls || checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            UiPolishUtils.performTapHaptic(group);
+            String surface = WidgetStyleHelper.SURFACE_TONAL;
+            if (id == R.id.chipSurfaceGlass) surface = WidgetStyleHelper.SURFACE_GLASS;
+            else if (id == R.id.chipSurfaceOutline) surface = WidgetStyleHelper.SURFACE_OUTLINE;
+            else if (id == R.id.chipSurfaceClear) surface = WidgetStyleHelper.SURFACE_CLEAR;
+            prefs.setWidgetSurface(surface);
+            updateLivePreview(false);
+        });
+
+        chipGroupWidgetRadius.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (bindingControls || checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            UiPolishUtils.performTapHaptic(group);
+            int radius = 22;
+            if (id == R.id.chipRadius12) radius = 12;
+            else if (id == R.id.chipRadius32) radius = 32;
+            prefs.setWidgetCornerRadius(radius);
+            updateLivePreview(false);
+        });
+
+        toggleIconSize.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (bindingControls || !isChecked) return;
+            UiPolishUtils.performTapHaptic(group);
+            String size = WidgetStyleHelper.SIZE_DEFAULT;
+            if (checkedId == R.id.btnIconSizeCompact) size = WidgetStyleHelper.SIZE_COMPACT;
+            else if (checkedId == R.id.btnIconSizeLarge) size = WidgetStyleHelper.SIZE_LARGE;
+            prefs.setIconSize(size);
+            updateLivePreview(false);
+        });
+
+        chipGroupLabelFont.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (bindingControls || checkedIds.isEmpty()) return;
+            int id = checkedIds.get(0);
+            UiPolishUtils.performTapHaptic(group);
+            String font = WidgetStyleHelper.FONT_SANS;
+            if (id == R.id.chipLabelFontMedium) font = WidgetStyleHelper.FONT_MEDIUM;
+            else if (id == R.id.chipLabelFontCondensed) font = WidgetStyleHelper.FONT_CONDENSED;
+            else if (id == R.id.chipLabelFontSerif) font = WidgetStyleHelper.FONT_SERIF;
+            prefs.setLabelFont(font);
             updateLivePreview(false);
         });
 
@@ -576,9 +729,63 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
                 chipGroupClockStyle.check(R.id.chipClockCompact);
             } else if (LauncherPreferences.CLOCK_ANALOG.equals(clockStyle)) {
                 chipGroupClockStyle.check(R.id.chipClockAnalog);
+            } else if (LauncherPreferences.CLOCK_IOS_GLASS.equals(clockStyle)) {
+                chipGroupClockStyle.check(R.id.chipClockIosGlass);
+            } else if (LauncherPreferences.CLOCK_EDITORIAL_SERIF.equals(clockStyle)) {
+                chipGroupClockStyle.check(R.id.chipClockEditorial);
+            } else if (LauncherPreferences.CLOCK_DIGITAL_MONO.equals(clockStyle)) {
+                chipGroupClockStyle.check(R.id.chipClockMono);
             } else {
                 chipGroupClockStyle.check(R.id.chipClockStacked);
             }
+
+            String clockFont = prefs.getClockFont();
+            if (WidgetStyleHelper.FONT_LIGHT.equals(clockFont)) chipGroupClockFont.check(R.id.chipClockFontLight);
+            else if (WidgetStyleHelper.FONT_BOLD.equals(clockFont)) chipGroupClockFont.check(R.id.chipClockFontBold);
+            else if (WidgetStyleHelper.FONT_CONDENSED.equals(clockFont)) chipGroupClockFont.check(R.id.chipClockFontCondensed);
+            else if (WidgetStyleHelper.FONT_SERIF.equals(clockFont)) chipGroupClockFont.check(R.id.chipClockFontSerif);
+            else if (WidgetStyleHelper.FONT_MONO.equals(clockFont)) chipGroupClockFont.check(R.id.chipClockFontMono);
+            else chipGroupClockFont.check(R.id.chipClockFontSans);
+
+            String clockSize = prefs.getClockSize();
+            if (WidgetStyleHelper.SIZE_COMPACT.equals(clockSize)) toggleClockSize.check(R.id.btnClockSizeSmall);
+            else if (WidgetStyleHelper.SIZE_LARGE.equals(clockSize)) toggleClockSize.check(R.id.btnClockSizeLarge);
+            else toggleClockSize.check(R.id.btnClockSizeMedium);
+
+            String clockAlign = prefs.getClockAlignment();
+            if (WidgetStyleHelper.ALIGN_LEFT.equals(clockAlign)) toggleClockAlignment.check(R.id.btnClockAlignLeft);
+            else if (WidgetStyleHelper.ALIGN_RIGHT.equals(clockAlign)) toggleClockAlignment.check(R.id.btnClockAlignRight);
+            else toggleClockAlignment.check(R.id.btnClockAlignCenter);
+
+            switchClock24h.setChecked(prefs.isUse24HourClock());
+            switchClockSeconds.setChecked(prefs.isShowClockSeconds());
+
+            String dateFmt = prefs.getClockDateFormat();
+            if (WidgetStyleHelper.DATE_SHORT.equals(dateFmt)) chipGroupClockDateFormat.check(R.id.chipDateShort);
+            else if (WidgetStyleHelper.DATE_HIDDEN.equals(dateFmt)) chipGroupClockDateFormat.check(R.id.chipDateHidden);
+            else chipGroupClockDateFormat.check(R.id.chipDateFull);
+
+            String surface = prefs.getWidgetSurface();
+            if (WidgetStyleHelper.SURFACE_GLASS.equals(surface)) chipGroupWidgetSurface.check(R.id.chipSurfaceGlass);
+            else if (WidgetStyleHelper.SURFACE_OUTLINE.equals(surface)) chipGroupWidgetSurface.check(R.id.chipSurfaceOutline);
+            else if (WidgetStyleHelper.SURFACE_CLEAR.equals(surface)) chipGroupWidgetSurface.check(R.id.chipSurfaceClear);
+            else chipGroupWidgetSurface.check(R.id.chipSurfaceTonal);
+
+            int radius = prefs.getWidgetCornerRadius();
+            if (radius <= 16) chipGroupWidgetRadius.check(R.id.chipRadius12);
+            else if (radius >= 28) chipGroupWidgetRadius.check(R.id.chipRadius32);
+            else chipGroupWidgetRadius.check(R.id.chipRadius22);
+
+            String iconSize = prefs.getIconSize();
+            if (WidgetStyleHelper.SIZE_COMPACT.equals(iconSize)) toggleIconSize.check(R.id.btnIconSizeCompact);
+            else if (WidgetStyleHelper.SIZE_LARGE.equals(iconSize)) toggleIconSize.check(R.id.btnIconSizeLarge);
+            else toggleIconSize.check(R.id.btnIconSizeDefault);
+
+            String labelFont = prefs.getLabelFont();
+            if (WidgetStyleHelper.FONT_MEDIUM.equals(labelFont)) chipGroupLabelFont.check(R.id.chipLabelFontMedium);
+            else if (WidgetStyleHelper.FONT_CONDENSED.equals(labelFont)) chipGroupLabelFont.check(R.id.chipLabelFontCondensed);
+            else if (WidgetStyleHelper.FONT_SERIF.equals(labelFont)) chipGroupLabelFont.check(R.id.chipLabelFontSerif);
+            else chipGroupLabelFont.check(R.id.chipLabelFontSans);
 
             switchHomeLabels.setChecked(prefs.isShowHomeLabels());
 
@@ -650,14 +857,31 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
                     WallpaperPresetRegistry.createWallpaperDrawable(this, prefs.getWallpaperPresetResName()));
         }
 
-        // 3. Preview clock style & adaptive contrast
+        // 3. Preview clock style, font, size, alignment, 12/24h, seconds, date & adaptive contrast
         Date now = new Date();
-        previewClockDate.setText(new SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now));
         String clockStyle = prefs.getClockStyle();
+        String datePattern = WidgetStyleHelper.resolveDatePattern(prefs.getClockDateFormat());
+        if (datePattern.isEmpty()) {
+            previewClockDate.setVisibility(View.GONE);
+        } else {
+            previewClockDate.setVisibility(View.VISIBLE);
+            previewClockDate.setText(new SimpleDateFormat(datePattern, Locale.getDefault()).format(now));
+        }
         boolean isLightWall = WallpaperPresetRegistry.isWallpaperLight(this);
         int textColor = isLightWall ? 0xFF1F1F1F : Color.WHITE;
         previewClockDate.setTextColor(textColor);
         previewClockTime.setTextColor(textColor);
+
+        String clockFontId = prefs.getClockFont();
+        if (LauncherPreferences.CLOCK_EDITORIAL_SERIF.equals(clockStyle) && WidgetStyleHelper.FONT_SANS.equals(clockFontId)) {
+            clockFontId = WidgetStyleHelper.FONT_SERIF;
+        } else if (LauncherPreferences.CLOCK_DIGITAL_MONO.equals(clockStyle) && WidgetStyleHelper.FONT_SANS.equals(clockFontId)) {
+            clockFontId = WidgetStyleHelper.FONT_MONO;
+        }
+        android.graphics.Typeface clockTf = WidgetStyleHelper.resolveTypeface(clockFontId);
+        float clockScale = WidgetStyleHelper.resolveClockSizeScale(prefs.getClockSize());
+        int clockGravity = WidgetStyleHelper.resolveGravity(prefs.getClockAlignment());
+        String timePattern = WidgetStyleHelper.resolveTimePattern(prefs.isUse24HourClock(), prefs.isShowClockSeconds());
 
         previewAnalogDial.setBackgroundTintList(ColorStateList.valueOf(scheme.primaryContainer));
         if (previewAnalogText != null) {
@@ -667,22 +891,25 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
         if (LauncherPreferences.CLOCK_ANALOG.equals(clockStyle)) {
             previewClockTime.setVisibility(View.GONE);
             previewAnalogDial.setVisibility(View.VISIBLE);
-        } else if (LauncherPreferences.CLOCK_COMPACT.equals(clockStyle)) {
-            previewAnalogDial.setVisibility(View.GONE);
-            previewClockTime.setVisibility(View.VISIBLE);
-            previewClockTime.setTextSize(28f);
-            previewClockTime.setText(new SimpleDateFormat("h:mm a", Locale.getDefault()).format(now));
         } else {
             previewAnalogDial.setVisibility(View.GONE);
             previewClockTime.setVisibility(View.VISIBLE);
-            previewClockTime.setTextSize(40f);
-            previewClockTime.setText(new SimpleDateFormat("h:mm a", Locale.getDefault()).format(now));
+            previewClockTime.setTypeface(clockTf);
+            previewClockTime.setGravity(clockGravity);
+            previewClockDate.setGravity(clockGravity);
+            boolean compactStyle = LauncherPreferences.CLOCK_COMPACT.equals(clockStyle)
+                    || LauncherPreferences.CLOCK_IOS_GLASS.equals(clockStyle)
+                    || LauncherPreferences.CLOCK_DIGITAL_MONO.equals(clockStyle);
+            previewClockTime.setTextSize((compactStyle ? 28f : 38f) * clockScale);
+            previewClockTime.setText(new SimpleDateFormat(timePattern, Locale.getDefault()).format(now));
         }
 
-        // 4. Preview icon shape, themed tint, and home labels
+        // 4. Preview icon shape, icon size, label font, themed tint, and home labels
         String shapeId = prefs.getIconShape();
         boolean themed = prefs.isThemedIconsEnabled();
         boolean showLabels = prefs.isShowHomeLabels();
+        float iconScale = WidgetStyleHelper.resolveIconSizeScale(prefs.getIconSize());
+        android.graphics.Typeface labelTf = WidgetStyleHelper.resolveTypeface(prefs.getLabelFont());
         int[] defaultFills = {
                 getColor(R.color.accent_blue),
                 getColor(R.color.accent_green),
@@ -695,6 +922,8 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
             ImageView icon = previewIconImages[i];
             TextView label = previewIconLabels[i];
 
+            slot.setScaleX(iconScale);
+            slot.setScaleY(iconScale);
             if (themed) {
                 DynamicColorApplier.tintBackground(slot, scheme.primaryContainer, animate, speedMult);
                 DynamicColorApplier.tintImage(icon, scheme.onPrimaryContainer, animate, speedMult);
@@ -704,6 +933,7 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
             }
             IconShapeHelper.applyIconShape(slot, shapeId);
 
+            label.setTypeface(labelTf);
             label.setVisibility(showLabels ? View.VISIBLE : View.INVISIBLE);
             label.setTextColor(textColor);
         }
@@ -737,13 +967,23 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
         DynamicColorApplier.applyToggleGroup(toggleColorTab, scheme);
         DynamicColorApplier.applyToggleGroup(toggleContrastLevel, scheme);
         DynamicColorApplier.applyToggleGroup(toggleGridPreset, scheme);
+        DynamicColorApplier.applyToggleGroup(toggleClockSize, scheme);
+        DynamicColorApplier.applyToggleGroup(toggleClockAlignment, scheme);
+        DynamicColorApplier.applyToggleGroup(toggleIconSize, scheme);
         DynamicColorApplier.applyToggleGroup(toggleAnimationSpeed, scheme);
 
         DynamicColorApplier.applyChipGroup(chipGroupColorStyle, scheme);
         DynamicColorApplier.applyChipGroup(chipGroupIconShape, scheme);
         DynamicColorApplier.applyChipGroup(chipGroupClockStyle, scheme);
+        DynamicColorApplier.applyChipGroup(chipGroupClockFont, scheme);
+        DynamicColorApplier.applyChipGroup(chipGroupClockDateFormat, scheme);
+        DynamicColorApplier.applyChipGroup(chipGroupWidgetSurface, scheme);
+        DynamicColorApplier.applyChipGroup(chipGroupWidgetRadius, scheme);
+        DynamicColorApplier.applyChipGroup(chipGroupLabelFont, scheme);
 
         DynamicColorApplier.applySwitch(switchThemedIcons, scheme);
+        DynamicColorApplier.applySwitch(switchClock24h, scheme);
+        DynamicColorApplier.applySwitch(switchClockSeconds, scheme);
         DynamicColorApplier.applySwitch(switchHomeLabels, scheme);
 
         DynamicColorApplier.applySlider(sliderDrawerBlur, scheme);

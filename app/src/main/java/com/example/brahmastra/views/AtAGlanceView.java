@@ -145,6 +145,9 @@ public class AtAGlanceView extends LinearLayout {
         if (statusPill != null) {
             statusPill.setCardBackgroundColor(scheme.primaryContainer);
             statusPill.setStrokeColor(scheme.outlineVariant);
+            com.example.brahmastra.utils.WidgetStyleHelper.applyCardCornersOnly(
+                    statusPill,
+                    com.example.brahmastra.utils.LauncherPreferences.getInstance(ctx).getWidgetCornerRadius());
         }
         if (shieldIcon != null) {
             shieldIcon.setColorFilter(scheme.onPrimaryContainer);

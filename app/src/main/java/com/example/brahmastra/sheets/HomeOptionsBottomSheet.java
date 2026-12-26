@@ -25,6 +25,7 @@ public class HomeOptionsBottomSheet extends BottomSheetDialog {
 
     public interface HomeOptionsListener {
         void onOpenWallpaperStyle();
+        void onOpenApps();
         void onOpenWidgets();
         void onCustomizeHomeTiles();
         void onShowHomeLabelsChanged(boolean showLabels);
@@ -57,6 +58,7 @@ public class HomeOptionsBottomSheet extends BottomSheetDialog {
         setContentView(R.layout.bottom_sheet_home_options);
 
         View optionWallpaperStyle = findViewById(R.id.optionWallpaperStyle);
+        View optionOpenApps = findViewById(R.id.optionOpenApps);
         View optionWidgets = findViewById(R.id.optionWidgets);
         View optionCustomizeTiles = findViewById(R.id.optionCustomizeTiles);
         View optionHomeSettings = findViewById(R.id.optionHomeSettings);
@@ -71,6 +73,16 @@ public class HomeOptionsBottomSheet extends BottomSheetDialog {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 dismiss();
                 listener.onOpenWallpaperStyle();
+            });
+        }
+
+        if (optionOpenApps != null) {
+            optionOpenApps.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                dismiss();
+                if (listener != null) {
+                    listener.onOpenApps();
+                }
             });
         }
 

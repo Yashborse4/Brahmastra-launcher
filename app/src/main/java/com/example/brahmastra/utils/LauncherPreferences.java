@@ -67,6 +67,9 @@ public final class LauncherPreferences {
     public static final String CLOCK_STACKED = "stacked";
     public static final String CLOCK_COMPACT = "compact";
     public static final String CLOCK_ANALOG = "analog";
+    public static final String CLOCK_IOS_GLASS = "ios_glass";
+    public static final String CLOCK_EDITORIAL_SERIF = "editorial_serif";
+    public static final String CLOCK_DIGITAL_MONO = "digital_mono";
 
     public static final String SPEED_STANDARD = "standard";
     public static final String SPEED_SNAPPY = "snappy";
@@ -91,13 +94,23 @@ public final class LauncherPreferences {
     public static final String KEY_GRID_PRESET = "pref_grid_preset";
     public static final String KEY_SHOW_HOME_LABELS = "pref_show_home_labels";
     public static final String KEY_CLOCK_STYLE = "pref_clock_style";
+    public static final String KEY_CLOCK_FONT = "pref_clock_font";
+    public static final String KEY_CLOCK_SIZE = "pref_clock_size";
+    public static final String KEY_CLOCK_ALIGNMENT = "pref_clock_alignment";
+    public static final String KEY_CLOCK_24H = "pref_clock_24h";
+    public static final String KEY_CLOCK_SECONDS = "pref_clock_seconds";
+    public static final String KEY_CLOCK_DATE_FORMAT = "pref_clock_date_format";
+    public static final String KEY_WIDGET_SURFACE = "pref_widget_surface";
+    public static final String KEY_WIDGET_CORNER_RADIUS = "pref_widget_corner_radius";
+    public static final String KEY_ICON_SIZE = "pref_icon_size";
+    public static final String KEY_LABEL_FONT = "pref_label_font";
     public static final String KEY_ENABLED_WIDGETS = "pref_enabled_widgets";
     public static final String KEY_DRAWER_BLUR_RADIUS = "pref_drawer_blur_radius";
     public static final String KEY_DRAWER_OPACITY = "pref_drawer_opacity";
     public static final String KEY_ANIMATION_SPEED = "pref_animation_speed";
     public static final String KEY_DOCK_PACKAGES = "pref_dock_packages";
     public static final String KEY_HOME_TILE_PACKAGES = "pref_home_tile_packages";
-    public static final String KEY_APP_USAGE_COUNTS = "pref_app_usage_counts";
+    public static final String KEY_HOME_PAGES_LAYOUT = "pref_home_pages_layout";
     public static final String KEY_SHIFT_NOTE = "pref_shift_note";
 
     public static final int DEFAULT_SEED_COLOR = 0xFF1A73E8;
@@ -380,7 +393,7 @@ public final class LauncherPreferences {
 
     @NonNull
     public String getIconShape() {
-        return prefs.getString(KEY_ICON_SHAPE, SHAPE_SQUIRCLE);
+        return prefs.getString(KEY_ICON_SHAPE, SHAPE_CIRCLE);
     }
 
     public void setIconShape(@NonNull String shapeId) {
@@ -389,7 +402,7 @@ public final class LauncherPreferences {
 
     @NonNull
     public String getGridPreset() {
-        return prefs.getString(KEY_GRID_PRESET, GRID_4X5);
+        return prefs.getString(KEY_GRID_PRESET, GRID_5X5);
     }
 
     public void setGridPreset(@NonNull String gridPreset) {
@@ -435,12 +448,102 @@ public final class LauncherPreferences {
     }
 
     @NonNull
+    public String getClockFont() {
+        return prefs.getString(KEY_CLOCK_FONT, WidgetStyleHelper.FONT_SANS);
+    }
+
+    public void setClockFont(@NonNull String fontId) {
+        prefs.edit().putString(KEY_CLOCK_FONT, fontId).apply();
+    }
+
+    @NonNull
+    public String getClockSize() {
+        return prefs.getString(KEY_CLOCK_SIZE, WidgetStyleHelper.SIZE_REGULAR);
+    }
+
+    public void setClockSize(@NonNull String sizeId) {
+        prefs.edit().putString(KEY_CLOCK_SIZE, sizeId).apply();
+    }
+
+    @NonNull
+    public String getClockAlignment() {
+        return prefs.getString(KEY_CLOCK_ALIGNMENT, WidgetStyleHelper.ALIGN_CENTER);
+    }
+
+    public void setClockAlignment(@NonNull String alignment) {
+        prefs.edit().putString(KEY_CLOCK_ALIGNMENT, alignment).apply();
+    }
+
+    public boolean isUse24HourClock() {
+        return prefs.getBoolean(KEY_CLOCK_24H, false);
+    }
+
+    public void setUse24HourClock(boolean use24h) {
+        prefs.edit().putBoolean(KEY_CLOCK_24H, use24h).apply();
+    }
+
+    public boolean isShowClockSeconds() {
+        return prefs.getBoolean(KEY_CLOCK_SECONDS, false);
+    }
+
+    public void setShowClockSeconds(boolean showSeconds) {
+        prefs.edit().putBoolean(KEY_CLOCK_SECONDS, showSeconds).apply();
+    }
+
+    @NonNull
+    public String getClockDateFormat() {
+        return prefs.getString(KEY_CLOCK_DATE_FORMAT, WidgetStyleHelper.DATE_FULL);
+    }
+
+    public void setClockDateFormat(@NonNull String dateFormat) {
+        prefs.edit().putString(KEY_CLOCK_DATE_FORMAT, dateFormat).apply();
+    }
+
+    @NonNull
+    public String getWidgetSurface() {
+        return prefs.getString(KEY_WIDGET_SURFACE, WidgetStyleHelper.SURFACE_TONAL);
+    }
+
+    public void setWidgetSurface(@NonNull String surface) {
+        prefs.edit().putString(KEY_WIDGET_SURFACE, surface).apply();
+    }
+
+    public int getWidgetCornerRadius() {
+        return WidgetStyleHelper.clampCornerRadiusDp(
+                prefs.getInt(KEY_WIDGET_CORNER_RADIUS, WidgetStyleHelper.DEFAULT_CORNER_RADIUS_DP));
+    }
+
+    public void setWidgetCornerRadius(int radiusDp) {
+        prefs.edit().putInt(KEY_WIDGET_CORNER_RADIUS, WidgetStyleHelper.clampCornerRadiusDp(radiusDp)).apply();
+    }
+
+    @NonNull
+    public String getIconSize() {
+        return prefs.getString(KEY_ICON_SIZE, WidgetStyleHelper.SIZE_DEFAULT);
+    }
+
+    public void setIconSize(@NonNull String sizeId) {
+        prefs.edit().putString(KEY_ICON_SIZE, sizeId).apply();
+    }
+
+    @NonNull
+    public String getLabelFont() {
+        return prefs.getString(KEY_LABEL_FONT, WidgetStyleHelper.FONT_SANS);
+    }
+
+    public void setLabelFont(@NonNull String fontId) {
+        prefs.edit().putString(KEY_LABEL_FONT, fontId).apply();
+    }
+
+    @NonNull
     public Set<String> getEnabledWidgets() {
         Set<String> stored = prefs.getStringSet(KEY_ENABLED_WIDGETS, null);
         if (stored == null) {
             return new HashSet<>(Arrays.asList("at_a_glance", "m3_clock"));
         }
-        return new HashSet<>(stored);
+        Set<String> filtered = new HashSet<>(stored);
+        filtered.remove("quick_actions");
+        return filtered;
     }
 
     public void setEnabledWidgets(@NonNull Set<String> widgetIds) {
@@ -563,6 +666,27 @@ public final class LauncherPreferences {
                 .apply();
     }
 
+    @NonNull
+    public List<List<String>> getHomePagesLayout() {
+        String raw = prefs.getString(KEY_HOME_PAGES_LAYOUT, null);
+        if (raw != null) {
+            return HomePagesLayoutHelper.decode(raw);
+        }
+        List<List<String>> migrated = new ArrayList<>();
+        migrated.add(new ArrayList<>(getHomeTilePackages()));
+        return migrated;
+    }
+
+    public void setHomePagesLayout(@NonNull List<List<String>> pages) {
+        String encoded = HomePagesLayoutHelper.encode(pages);
+        List<String> flat = HomePagesLayoutHelper.flatten(pages);
+        prefs.edit()
+                .putString(KEY_HOME_PAGES_LAYOUT, encoded)
+                .putString(KEY_HOME_TILE_PACKAGES, TextUtils.join(",", flat))
+                .putStringSet(AppConfig.KEY_HOME_TILE_PACKAGES, new HashSet<>(flat))
+                .apply();
+    }
+
     public boolean isPinnedToHome(@NonNull String packageName) {
         return getHomeTilePackages().contains(packageName);
     }
@@ -582,16 +706,7 @@ public final class LauncherPreferences {
         }
     }
 
-    // --- Usage & Shift Note ---
-
-    @NonNull
-    public String getAppUsageRaw() {
-        return prefs.getString(KEY_APP_USAGE_COUNTS, "");
-    }
-
-    public void setAppUsageRaw(@NonNull String serialized) {
-        prefs.edit().putString(KEY_APP_USAGE_COUNTS, serialized).apply();
-    }
+    // --- Shift Note ---
 
     @NonNull
     public String getShiftNote() {

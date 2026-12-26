@@ -22,7 +22,6 @@
     <!-- App Drawer & Home -->
 <string name="no_apps_found">No authorized apps found</string>
     <string name="search_apps_hint">Search apps</string>
-    <string name="suggested_apps_title">Suggested apps</string>
     <string name="all_apps_title">All apps</string>
 <string name="default_launcher_success">Successfully set as default launcher</string>
 <string name="default_launcher_title">Set Default Launcher</string>

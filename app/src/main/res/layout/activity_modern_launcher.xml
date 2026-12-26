@@ -5,7 +5,6 @@
     android:id="@+id/coordinatorLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black"
     android:fitsSystemWindows="false"
     tools:context=".ModernLauncherActivity">
 
@@ -68,9 +67,10 @@
             android:layout_marginHorizontal="16dp"
             android:layout_marginBottom="12dp"
             android:background="@drawable/bg_search_pill"
-            android:clickable="true"
-            android:focusable="true"
+            android:clickable="false"
+            android:focusable="false"
             android:gravity="center_vertical"
+            android:longClickable="true"
             android:orientation="horizontal"
             android:paddingStart="18dp"
             android:paddingEnd="6dp">
@@ -107,14 +107,14 @@
 
         </LinearLayout>
 
-        <!-- Floating Translucent Pixel Dock (76dp height) -->
+        <!-- Hidden bottom dock container (zero stray apps below Search pill) -->
         <FrameLayout
             android:id="@+id/dockContainer"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/dock_pill_height"
-            android:layout_marginHorizontal="16dp"
+            android:layout_height="0dp"
             android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_dock_pill">
+            android:background="@android:color/transparent"
+            android:visibility="gone">
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/dockRecyclerView"
@@ -234,41 +234,6 @@
                 </LinearLayout>
             </FrameLayout>
 
-            <!-- Suggested Apps Strip (hidden when searching or empty) -->
-            <TextView
-                android:id="@+id/suggestedAppsHeader"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="20dp"
-                android:paddingBottom="6dp"
-                android:text="@string/suggested_apps_title"
-                android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:visibility="gone" />
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/suggestedAppsRecyclerView"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:nestedScrollingEnabled="false"
-                android:overScrollMode="never"
-                android:paddingHorizontal="12dp"
-                android:visibility="gone"
-                tools:itemCount="4"
-                tools:listitem="@layout/item_suggested_app" />
-
-            <View
-                android:id="@+id/suggestedAppsDivider"
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginBottom="8dp"
-                android:alpha="0.45"
-                android:background="?attr/colorOutlineVariant"
-                android:visibility="gone" />
-
             <!-- All Apps Header with compact Switch User / Sign Out action -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -316,6 +281,7 @@
                     android:nestedScrollingEnabled="true"
                     android:overScrollMode="never"
                     android:paddingStart="12dp"
+                    android:paddingTop="8dp"
                     android:paddingEnd="30dp"
                     android:paddingBottom="24dp"
                     tools:itemCount="20"
@@ -360,5 +326,30 @@
         </LinearLayout>
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    <!-- Subtle Left / Right Edge Drag Indicators (shown during drag dwell) -->
+    <View
+        android:id="@+id/dragEdgeLeft"
+        android:layout_width="6dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginVertical="120dp"
+        android:layout_marginStart="4dp"
+        android:alpha="0"
+        android:background="@drawable/bg_fast_scroll_bubble"
+        android:backgroundTint="?attr/colorPrimary"
+        android:visibility="gone" />
+
+    <View
+        android:id="@+id/dragEdgeRight"
+        android:layout_width="6dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end|center_vertical"
+        android:layout_marginVertical="120dp"
+        android:layout_marginEnd="4dp"
+        android:alpha="0"
+        android:background="@drawable/bg_fast_scroll_bubble"
+        android:backgroundTint="?attr/colorPrimary"
+        android:visibility="gone" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

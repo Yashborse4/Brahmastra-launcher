@@ -5,8 +5,8 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:gravity="center"
-    android:paddingHorizontal="6dp"
-    android:paddingVertical="8dp"
+    android:paddingHorizontal="3dp"
+    android:paddingVertical="10dp"
     android:background="?attr/selectableItemBackgroundBorderless"
     android:focusable="true"
     android:clickable="true"
@@ -18,7 +18,7 @@
         android:id="@+id/iconContainer"
         android:layout_width="52dp"
         android:layout_height="52dp"
-        android:layout_marginBottom="6dp">
+        android:layout_marginBottom="7dp">
 
         <ImageView
             android:id="@+id/appIcon"
@@ -35,8 +35,8 @@
         android:id="@+id/appName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="12sp"
-        android:letterSpacing="0.01"
+        android:textSize="11sp"
+        android:letterSpacing="0.0"
         android:textColor="?attr/colorOnSurface"
         android:fontFamily="sans-serif-medium"
         android:gravity="center"

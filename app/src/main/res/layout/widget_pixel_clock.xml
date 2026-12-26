@@ -5,7 +5,7 @@
     android:id="@+id/pixelClockRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingVertical="6dp"
+    android:paddingVertical="4dp"
     android:clickable="true"
     android:focusable="true">
 
@@ -16,13 +16,13 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:gravity="center_horizontal"
-        android:paddingVertical="6dp">
+        android:paddingVertical="4dp">
 
         <TextView
             android:id="@+id/clockStackedHour"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textSize="57sp"
+            android:textSize="52sp"
             android:lineSpacingMultiplier="0.88"
             android:includeFontPadding="false"
             android:letterSpacing="-0.02"
@@ -38,8 +38,8 @@
             android:id="@+id/clockStackedMinute"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="-6dp"
-            android:textSize="57sp"
+            android:layout_marginTop="-4dp"
+            android:textSize="52sp"
             android:lineSpacingMultiplier="0.88"
             android:includeFontPadding="false"
             android:letterSpacing="-0.02"

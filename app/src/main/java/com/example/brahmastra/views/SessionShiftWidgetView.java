@@ -75,6 +75,13 @@ public class SessionShiftWidgetView extends FrameLayout {
         Context ctx = getContext();
         if (ctx == null) return;
         MonetColorScheme scheme = MonetColorScheme.fromPreferences(ctx);
+        if (getChildCount() > 0 && getChildAt(0) instanceof com.google.android.material.card.MaterialCardView) {
+            LauncherPreferences prefs = LauncherPreferences.getInstance(ctx);
+            com.google.android.material.card.MaterialCardView card =
+                    (com.google.android.material.card.MaterialCardView) getChildAt(0);
+            com.example.brahmastra.utils.WidgetStyleHelper.applyWidgetSurface(
+                    card, scheme, prefs.getWidgetSurface(), prefs.getWidgetCornerRadius());
+        }
         if (roleBadge != null) {
             roleBadge.setBackgroundTintList(ColorStateList.valueOf(scheme.primaryContainer));
             roleBadge.setTextColor(scheme.onPrimaryContainer);

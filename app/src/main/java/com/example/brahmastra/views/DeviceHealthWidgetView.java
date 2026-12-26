@@ -1,5 +1,6 @@
 package com.example.brahmastra.views;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -15,14 +16,21 @@ import android.os.Looper;
 import android.os.StatFs;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.transition.AutoTransition;
+import androidx.transition.TransitionManager;
 
 import com.example.brahmastra.AppConfig;
 import com.example.brahmastra.R;
+import com.example.brahmastra.managers.SystemControlManager;
 import com.example.brahmastra.utils.MonetColorScheme;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -47,8 +55,18 @@ public class DeviceHealthWidgetView extends FrameLayout {
     private TextView lockChip;
     private TextView storageText;
     private LinearProgressIndicator storageBar;
+    private LinearLayout detailsContainer;
+    private ImageView expandChevron;
+    private boolean expanded = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean radioReceiverRegistered = false;
+    private final BroadcastReceiver radioPolicyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            refreshStatus();
+        }
+    };
     private final Runnable refreshRunnable = new Runnable() {
         @Override
         public void run() {
@@ -85,10 +103,37 @@ public class DeviceHealthWidgetView extends FrameLayout {
         lockChip = findViewById(R.id.deviceHealthLockChip);
         storageText = findViewById(R.id.deviceHealthStorageText);
         storageBar = findViewById(R.id.deviceHealthStorageBar);
+        detailsContainer = findViewById(R.id.deviceHealthDetailsContainer);
+        expandChevron = findViewById(R.id.deviceHealthExpandChevron);
 
-        setOnClickListener(v -> refreshStatus());
+        if (rootCard != null) {
+            rootCard.setOnClickListener(v -> toggleExpanded());
+        } else {
+            setOnClickListener(v -> toggleExpanded());
+        }
         refreshThemeColors();
         refreshStatus();
+    }
+
+    private void toggleExpanded() {
+        expanded = !expanded;
+        if (detailsContainer != null) {
+            if (rootCard != null) {
+                AutoTransition transition = new AutoTransition();
+                transition.setDuration(180L);
+                TransitionManager.beginDelayedTransition(rootCard, transition);
+            }
+            detailsContainer.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        if (expandChevron != null) {
+            expandChevron.animate()
+                    .rotation(expanded ? 90f : 270f)
+                    .setDuration(180L)
+                    .start();
+        }
+        if (expanded) {
+            refreshStatus();
+        }
     }
 
     public void refreshThemeColors() {
@@ -96,8 +141,10 @@ public class DeviceHealthWidgetView extends FrameLayout {
         if (ctx == null) return;
         MonetColorScheme scheme = MonetColorScheme.fromPreferences(ctx);
         if (rootCard != null) {
-            rootCard.setCardBackgroundColor(scheme.surfaceContainer);
-            rootCard.setStrokeColor(scheme.outlineVariant);
+            com.example.brahmastra.utils.LauncherPreferences prefs =
+                    com.example.brahmastra.utils.LauncherPreferences.getInstance(ctx);
+            com.example.brahmastra.utils.WidgetStyleHelper.applyWidgetSurface(
+                    rootCard, scheme, prefs.getWidgetSurface(), prefs.getWidgetCornerRadius());
         }
         applyChipCardColors(batteryCard, batteryChip, scheme.primaryContainer, scheme.onPrimaryContainer);
         applyChipCardColors(wifiCard, wifiChip, scheme.secondaryContainer, scheme.onSecondaryContainer);
@@ -109,6 +156,9 @@ public class DeviceHealthWidgetView extends FrameLayout {
         if (storageBar != null) {
             storageBar.setIndicatorColor(scheme.primary);
             storageBar.setTrackColor(scheme.surfaceContainerHighest);
+        }
+        if (expandChevron != null) {
+            expandChevron.setImageTintList(ColorStateList.valueOf(scheme.onSurfaceVariant));
         }
     }
 
@@ -153,21 +203,45 @@ public class DeviceHealthWidgetView extends FrameLayout {
             }
         }
 
-        // Wi-Fi status + policy
+        // Live Wi-Fi & Bluetooth policy + hardware enforcement status
+        MonetColorScheme scheme = MonetColorScheme.fromPreferences(ctx);
+        SystemControlManager.EnforcementSnapshot snapshot = SystemControlManager.getCurrentSnapshot(ctx);
+
+        int errorBg = com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                ctx, com.google.android.material.R.attr.colorErrorContainer,
+                scheme.isDark ? 0xFF93000A : 0xFFFFDAD6);
+        int errorFg = com.example.brahmastra.utils.ThemeHelper.resolveColorAttr(
+                ctx, com.google.android.material.R.attr.colorOnErrorContainer,
+                scheme.isDark ? 0xFFFFDAD6 : 0xFF410002);
+
         if (wifiChip != null) {
-            boolean allowWifi = prefs.getBoolean(AppConfig.KEY_ALLOW_USER_WIFI, false);
-            boolean wifiConnected = isWifiConnected(ctx);
-            if (!allowWifi) {
+            if (snapshot.wifiState == SystemControlManager.EnforcementState.VIOLATION_RADIO_ON) {
+                wifiChip.setText("Wi-Fi: ON (!)");
+                applyChipCardColors(wifiCard, wifiChip, errorBg, errorFg);
+            } else if (snapshot.wifiState == SystemControlManager.EnforcementState.LOCKED_OS_ENFORCED) {
                 wifiChip.setText("Wi-Fi: Locked");
+                applyChipCardColors(wifiCard, wifiChip, scheme.secondaryContainer, scheme.onSecondaryContainer);
             } else {
+                boolean wifiConnected = isWifiConnected(ctx);
                 wifiChip.setText(wifiConnected ? "Wi-Fi: Online" : "Wi-Fi: Ready");
+                applyChipCardColors(wifiCard, wifiChip, scheme.secondaryContainer, scheme.onSecondaryContainer);
             }
         }
 
-        // Bluetooth policy
         if (btChip != null) {
-            boolean allowBt = prefs.getBoolean(AppConfig.KEY_ALLOW_USER_BLUETOOTH, false);
-            btChip.setText(allowBt ? "BT: Allowed" : "BT: Restricted");
+            if (snapshot.bluetoothState == SystemControlManager.EnforcementState.VIOLATION_RADIO_ON) {
+                btChip.setText("BT: ON (!)");
+                applyChipCardColors(btCard, btChip, errorBg, errorFg);
+            } else if (snapshot.bluetoothState == SystemControlManager.EnforcementState.PERMISSION_MISSING) {
+                btChip.setText("BT: No Perm");
+                applyChipCardColors(btCard, btChip, errorBg, errorFg);
+            } else if (snapshot.bluetoothState == SystemControlManager.EnforcementState.LOCKED_OS_ENFORCED) {
+                btChip.setText("BT: Restricted");
+                applyChipCardColors(btCard, btChip, scheme.secondaryContainer, scheme.onSecondaryContainer);
+            } else {
+                btChip.setText("BT: Allowed");
+                applyChipCardColors(btCard, btChip, scheme.secondaryContainer, scheme.onSecondaryContainer);
+            }
         }
 
         // Lock Screen Protector
@@ -214,6 +288,14 @@ public class DeviceHealthWidgetView extends FrameLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        if (!radioReceiverRegistered) {
+            try {
+                IntentFilter filter = new IntentFilter(AppConfig.ACTION_RADIO_POLICY_CHANGED);
+                ContextCompat.registerReceiver(getContext(), radioPolicyReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+                radioReceiverRegistered = true;
+            } catch (Exception ignored) {
+            }
+        }
         handler.removeCallbacks(refreshRunnable);
         handler.postDelayed(refreshRunnable, 60_000L);
         refreshStatus();
@@ -221,6 +303,13 @@ public class DeviceHealthWidgetView extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        if (radioReceiverRegistered) {
+            try {
+                getContext().unregisterReceiver(radioPolicyReceiver);
+            } catch (Exception ignored) {
+            }
+            radioReceiverRegistered = false;
+        }
         handler.removeCallbacks(refreshRunnable);
         super.onDetachedFromWindow();
     }

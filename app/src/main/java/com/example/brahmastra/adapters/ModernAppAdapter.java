@@ -1,8 +1,11 @@
 package com.example.brahmastra.adapters;
 
 import android.annotation.SuppressLint;
+import android.content.ClipData;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Point;
 import android.graphics.drawable.Drawable;
 import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
@@ -29,6 +32,7 @@ import com.example.brahmastra.utils.IconShapeHelper;
 import com.example.brahmastra.utils.LauncherPreferences;
 import com.example.brahmastra.utils.ThemeHelper;
 import com.example.brahmastra.utils.ThemedIconHelper;
+import com.example.brahmastra.utils.WidgetStyleHelper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -41,6 +45,8 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
     private final OnAppClickListener onAppClickListener;
     @Nullable
     private OnAppLongClickListener onAppLongClickListener;
+    @Nullable
+    private OnAppDragStartListener onAppDragStartListener;
 
     private int lastAnimatedPosition = -1;
     private boolean isScrolling = false;
@@ -56,6 +62,9 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
     private int cachedOnSurfaceColor = 0;
     private boolean hasCachedOnSurface = false;
     private String cachedIconShape = "";
+    private int cachedIconSizePx = 0;
+    @Nullable
+    private android.graphics.Typeface cachedLabelTypeface;
     private float cachedSpeedMultiplier = 1.0f;
 
     private final RecyclerView.OnScrollListener scrollListener = new RecyclerView.OnScrollListener() {
@@ -76,13 +85,78 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
         void onAppLongClick(AppInfo appInfo, View anchorView);
     }
 
+    public interface OnAppDragStartListener {
+        void onAppDragStart(@NonNull AppInfo appInfo, @NonNull View iconView);
+    }
+
+    /**
+     * Lightweight drag payload carrying no View or Activity references.
+     */
+    public static final class DragPayload {
+        @NonNull public final String packageName;
+        public final boolean fromDrawer;
+        public final int sourcePage;
+
+        public DragPayload(@NonNull String packageName, boolean fromDrawer, int sourcePage) {
+            this.packageName = packageName;
+            this.fromDrawer = fromDrawer;
+            this.sourcePage = sourcePage;
+        }
+    }
+
+    /**
+     * Scaled icon drag shadow so the lifted icon floats cleanly above the home canvas.
+     */
+    public static final class ScaledIconShadowBuilder extends View.DragShadowBuilder {
+        private static final float SHADOW_SCALE = 1.15f;
+
+        public ScaledIconShadowBuilder(@NonNull View view) {
+            super(view);
+        }
+
+        @Override
+        public void onProvideShadowMetrics(@NonNull Point outShadowSize, @NonNull Point outShadowTouchPoint) {
+            View v = getView();
+            if (v == null) {
+                super.onProvideShadowMetrics(outShadowSize, outShadowTouchPoint);
+                return;
+            }
+            int w = Math.max(1, Math.round(v.getWidth() * SHADOW_SCALE));
+            int h = Math.max(1, Math.round(v.getHeight() * SHADOW_SCALE));
+            outShadowSize.set(w, h);
+            outShadowTouchPoint.set(w / 2, h / 2);
+        }
+
+        @Override
+        public void onDrawShadow(@NonNull Canvas canvas) {
+            canvas.save();
+            canvas.scale(SHADOW_SCALE, SHADOW_SCALE);
+            super.onDrawShadow(canvas);
+            canvas.restore();
+        }
+    }
+
     public ModernAppAdapter(List<AppInfo> apps, OnAppClickListener listener) {
         this.apps = apps != null ? new ArrayList<>(apps) : new ArrayList<>();
         this.onAppClickListener = listener;
+        setHasStableIds(true);
+    }
+
+    @Override
+    public long getItemId(int position) {
+        if (position < 0 || position >= apps.size()) {
+            return RecyclerView.NO_ID;
+        }
+        String pkg = apps.get(position).getPackageName();
+        return pkg != null ? (pkg.hashCode() & 0xffffffffL) : RecyclerView.NO_ID;
     }
 
     public void setOnAppLongClickListener(@Nullable OnAppLongClickListener listener) {
         this.onAppLongClickListener = listener;
+    }
+
+    public void setOnAppDragStartListener(@Nullable OnAppDragStartListener listener) {
+        this.onAppDragStartListener = listener;
     }
 
     public void setShowLabels(boolean showLabels) {
@@ -149,6 +223,8 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
         hasCachedOnSurface = true;
         LauncherPreferences prefs = LauncherPreferences.getInstance(ctx);
         cachedIconShape = prefs.getIconShape();
+        cachedIconSizePx = Math.round(52f * cachedDensity * WidgetStyleHelper.resolveIconSizeScale(prefs.getIconSize()));
+        cachedLabelTypeface = WidgetStyleHelper.resolveTypeface(prefs.getLabelFont());
         cachedSpeedMultiplier = prefs.getAnimationSpeedMultiplier();
     }
 
@@ -187,12 +263,24 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
     @Override
     public void onViewRecycled(@NonNull AppViewHolder holder) {
         holder.cancelAnimations();
+        holder.itemView.setScaleX(1f);
+        holder.itemView.setScaleY(1f);
+        holder.itemView.setAlpha(1f);
+        holder.itemView.setTranslationY(0f);
         super.onViewRecycled(holder);
     }
 
     @Override
     public int getItemCount() {
         return apps.size();
+    }
+
+    /**
+     * Returns a snapshot of the exact apps currently displayed by this adapter.
+     */
+    @NonNull
+    public List<AppInfo> getDisplayedApps() {
+        return new ArrayList<>(apps);
     }
 
     public void updateApps(List<AppInfo> newApps) {
@@ -289,10 +377,20 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
         private void setupLongClickListener() {
             itemContainer.setOnLongClickListener(v -> {
                 int position = getBindingAdapterPosition();
-                if (position != RecyclerView.NO_POSITION && position < apps.size() && onAppLongClickListener != null) {
+                if (position == RecyclerView.NO_POSITION || position >= apps.size()) {
+                    return false;
+                }
+                AppInfo app = apps.get(position);
+                if (onAppDragStartListener != null) {
                     v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     animateScale(1.0f, false);
-                    onAppLongClickListener.onAppLongClick(apps.get(position), iconContainer);
+                    onAppDragStartListener.onAppDragStart(app, iconContainer);
+                    return true;
+                }
+                if (onAppLongClickListener != null) {
+                    v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    animateScale(1.0f, false);
+                    onAppLongClickListener.onAppLongClick(app, iconContainer);
                     return true;
                 }
                 return false;
@@ -317,8 +415,7 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
         }
 
         private void animateScale(float targetScale, boolean isPress) {
-            float speedMultiplier = LauncherPreferences.getInstance(itemContainer.getContext())
-                    .getAnimationSpeedMultiplier();
+            float speedMultiplier = cachedSpeedMultiplier;
             if (speedMultiplier <= 0.01f) {
                 itemContainer.setScaleX(targetScale);
                 itemContainer.setScaleY(targetScale);
@@ -362,6 +459,17 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
             }
 
             appName.setText(app.getLabel());
+            if (cachedLabelTypeface != null && appName.getTypeface() != cachedLabelTypeface) {
+                appName.setTypeface(cachedLabelTypeface);
+            }
+            if (cachedIconSizePx > 0) {
+                ViewGroup.LayoutParams lp = iconContainer.getLayoutParams();
+                if (lp != null && (lp.width != cachedIconSizePx || lp.height != cachedIconSizePx)) {
+                    lp.width = cachedIconSizePx;
+                    lp.height = cachedIconSizePx;
+                    iconContainer.setLayoutParams(lp);
+                }
+            }
             appName.setVisibility(showLabels ? View.VISIBLE : View.GONE);
             if (useWallpaperOverlayText) {
                 appName.setTextColor(useLightOverlayText ? Color.WHITE : 0xFF1F1F1F);
@@ -398,8 +506,7 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
         }
 
         private void animateEntrance(int position) {
-            float speedMultiplier = LauncherPreferences.getInstance(itemContainer.getContext())
-                    .getAnimationSpeedMultiplier();
+            float speedMultiplier = cachedSpeedMultiplier;
             if (speedMultiplier <= 0.01f
                     || position <= lastAnimatedPosition
                     || hasUserScrolled
