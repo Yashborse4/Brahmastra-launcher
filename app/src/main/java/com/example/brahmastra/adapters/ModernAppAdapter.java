@@ -26,6 +26,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.example.brahmastra.AppConfig;
 import com.example.brahmastra.R;
 import com.example.brahmastra.models.AppInfo;
+import com.example.brahmastra.services.LauncherNotificationListenerService;
 import com.example.brahmastra.utils.AdvancedAnimationUtils;
 import com.example.brahmastra.utils.IconCache;
 import com.example.brahmastra.utils.IconShapeHelper;
@@ -330,6 +331,7 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
     class AppViewHolder extends RecyclerView.ViewHolder {
         private final FrameLayout iconContainer;
         private final ImageView appIcon;
+        private final View notificationBadgeDot;
         private final TextView appName;
         private final View itemContainer;
         private SpringAnimation scaleXSpring;
@@ -344,6 +346,7 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
             itemContainer = itemView;
             iconContainer = itemView.findViewById(R.id.iconContainer);
             appIcon = itemView.findViewById(R.id.appIcon);
+            notificationBadgeDot = itemView.findViewById(R.id.notificationBadgeDot);
             appName = itemView.findViewById(R.id.appName);
 
             setupClickListener();
@@ -459,6 +462,11 @@ public class ModernAppAdapter extends RecyclerView.Adapter<ModernAppAdapter.AppV
             }
 
             appName.setText(app.getLabel());
+            if (notificationBadgeDot != null) {
+                boolean hasBadge = app.getPackageName() != null
+                        && LauncherNotificationListenerService.hasBadge(app.getPackageName());
+                notificationBadgeDot.setVisibility(hasBadge ? View.VISIBLE : View.GONE);
+            }
             if (cachedLabelTypeface != null && appName.getTypeface() != cachedLabelTypeface) {
                 appName.setTypeface(cachedLabelTypeface);
             }

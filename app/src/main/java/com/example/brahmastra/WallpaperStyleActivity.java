@@ -266,6 +266,31 @@ public class WallpaperStyleActivity extends BaseKioskActivity {
         textOpacityValue = findViewById(R.id.textOpacityValue);
         toggleAnimationSpeed = findViewById(R.id.toggleAnimationSpeed);
 
+        View homeLayoutModeSection = findViewById(R.id.homeLayoutModeSection);
+        com.google.android.material.button.MaterialButtonToggleGroup toggleHomeLayoutMode =
+                findViewById(R.id.toggleHomeLayoutMode);
+        if (homeLayoutModeSection != null && toggleHomeLayoutMode != null) {
+            if (!BuildConfig.KIOSK_ENABLED) {
+                homeLayoutModeSection.setVisibility(View.VISIBLE);
+                String currentMode = prefs.getHomeLayoutMode();
+                toggleHomeLayoutMode.check(
+                        LauncherPreferences.HOME_MODE_STANDARD.equals(currentMode)
+                                ? R.id.btnHomeModeStandard
+                                : R.id.btnHomeModeDrawer
+                );
+                toggleHomeLayoutMode.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+                    if (!isChecked) return;
+                    UiPolishUtils.performTapHaptic(group);
+                    String mode = (checkedId == R.id.btnHomeModeStandard)
+                            ? LauncherPreferences.HOME_MODE_STANDARD
+                            : LauncherPreferences.HOME_MODE_DRAWER;
+                    prefs.setHomeLayoutMode(mode);
+                });
+            } else {
+                homeLayoutModeSection.setVisibility(View.GONE);
+            }
+        }
+
         View cardAddHomeApps = findViewById(R.id.cardShortcutAddHomeApps);
         if (cardAddHomeApps != null) {
             cardAddHomeApps.setOnClickListener(v -> {

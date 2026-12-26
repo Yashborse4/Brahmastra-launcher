@@ -130,14 +130,25 @@ public class PixelClockWidgetView extends FrameLayout {
                     ? WidgetStyleHelper.SURFACE_OUTLINE
                     : prefs.getWidgetSurface());
         WidgetStyleHelper.applyWidgetSurface(compactContainer, scheme, surface, prefs.getWidgetCornerRadius());
+        boolean isIosGlass = STYLE_IOS_GLASS.equals(currentStyle);
         if (compactTime != null) {
-            compactTime.setTextColor(STYLE_IOS_GLASS.equals(currentStyle) ? Color.WHITE : scheme.onSurface);
+            compactTime.setTextColor(isIosGlass ? Color.WHITE : scheme.onSurface);
+            compactTime.setShadowLayer(
+                    isIosGlass ? 4f : 0f,
+                    0f,
+                    isIosGlass ? 1.5f : 0f,
+                    isIosGlass ? 0x66000000 : Color.TRANSPARENT);
         }
         if (compactDay != null) {
             compactDay.setTextColor(scheme.primary);
         }
         if (compactDate != null) {
-            compactDate.setTextColor(STYLE_IOS_GLASS.equals(currentStyle) ? 0xE6FFFFFF : scheme.onSurfaceVariant);
+            compactDate.setTextColor(isIosGlass ? 0xE6FFFFFF : scheme.onSurfaceVariant);
+            compactDate.setShadowLayer(
+                    isIosGlass ? 2f : 0f,
+                    0f,
+                    isIosGlass ? 1f : 0f,
+                    isIosGlass ? 0x55000000 : Color.TRANSPARENT);
         }
         if (analogClockView != null) {
             analogClockView.refreshThemeColors();
@@ -232,19 +243,21 @@ public class PixelClockWidgetView extends FrameLayout {
     public void setUseLightTextOnWallpaper(boolean lightText) {
         int primaryText = lightText ? Color.WHITE : 0xFF1F1F1F;
         int secondaryText = lightText ? 0xE6FFFFFF : 0xCC1F1F1F;
-        int shadowColor = lightText ? 0x80000000 : Color.TRANSPARENT;
+        int shadowColor = lightText ? 0x80000000 : 0x33FFFFFF;
+        float shadowRadius = lightText ? 6f : 2f;
+        float shadowDy = lightText ? 2f : 0.5f;
 
         if (stackedHour != null) {
             stackedHour.setTextColor(primaryText);
-            stackedHour.setShadowLayer(lightText ? 6f : 0f, 0f, lightText ? 2f : 0f, shadowColor);
+            stackedHour.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor);
         }
         if (stackedMinute != null) {
             stackedMinute.setTextColor(secondaryText);
-            stackedMinute.setShadowLayer(lightText ? 6f : 0f, 0f, lightText ? 2f : 0f, shadowColor);
+            stackedMinute.setShadowLayer(shadowRadius, 0f, shadowDy, shadowColor);
         }
         if (stackedDate != null) {
             stackedDate.setTextColor(secondaryText);
-            stackedDate.setShadowLayer(lightText ? 3f : 0f, 0f, lightText ? 1f : 0f, shadowColor);
+            stackedDate.setShadowLayer(lightText ? 3f : 2f, 0f, lightText ? 1f : 0.5f, shadowColor);
         }
     }
 

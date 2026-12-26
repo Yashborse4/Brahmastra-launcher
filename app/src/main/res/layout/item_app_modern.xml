@@ -15,18 +15,35 @@
 
     <!-- Shaped App Icon Container (clipped via IconShapeHelper) -->
     <FrameLayout
-        android:id="@+id/iconContainer"
-        android:layout_width="52dp"
-        android:layout_height="52dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_marginBottom="7dp">
 
-        <ImageView
-            android:id="@+id/appIcon"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="fitCenter"
-            android:contentDescription="App icon"
-            tools:src="@drawable/ic_default_app" />
+        <FrameLayout
+            android:id="@+id/iconContainer"
+            android:layout_width="52dp"
+            android:layout_height="52dp">
+
+            <ImageView
+                android:id="@+id/appIcon"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitCenter"
+                android:contentDescription="App icon"
+                tools:src="@drawable/ic_default_app" />
+
+        </FrameLayout>
+
+        <!-- Notification dot badge (populated by LauncherNotificationListenerService) -->
+        <View
+            android:id="@+id/notificationBadgeDot"
+            android:layout_width="10dp"
+            android:layout_height="10dp"
+            android:layout_gravity="top|end"
+            android:background="@drawable/bg_avatar_circle"
+            android:backgroundTint="?attr/colorPrimary"
+            android:visibility="gone"
+            tools:visibility="visible" />
 
     </FrameLayout>
 

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -134,13 +136,15 @@ public class GalleryPickerBottomSheet extends BottomSheetDialogFragment {
         }
         ioExecutor.execute(() -> {
             List<Uri> uris = new ArrayList<>();
-            String[] projection = {MediaStore.Images.Media._ID};
+            String[] projection = {MediaStore.Images.Media._ID, MediaStore.Images.Media.MIME_TYPE};
+            String selection = MediaStore.Images.Media.MIME_TYPE + " LIKE ?";
+            String[] selectionArgs = new String[]{"image/%"};
             String sortOrder = MediaStore.Images.Media.DATE_ADDED + " DESC";
             try (Cursor cursor = appContext.getContentResolver().query(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     projection,
-                    null,
-                    null,
+                    selection,
+                    selectionArgs,
                     sortOrder
             )) {
                 if (cursor != null) {
@@ -189,6 +193,10 @@ public class GalleryPickerBottomSheet extends BottomSheetDialogFragment {
                     mainHandler.post(() -> showImportError());
                     return;
                 }
+                // Fix EXIF rotation and center-crop to exact screen aspect ratio so wallpaper aligns perfectly
+                sampled = applyExifOrientation(appContext.getContentResolver(), imageUri, sampled);
+                android.util.DisplayMetrics dm = appContext.getResources().getDisplayMetrics();
+                sampled = centerCropToAspect(sampled, dm.widthPixels, dm.heightPixels);
 
                 File wallpaperDir = new File(appContext.getFilesDir(), "wallpapers");
                 if (!wallpaperDir.exists()) {
@@ -232,6 +240,69 @@ public class GalleryPickerBottomSheet extends BottomSheetDialogFragment {
                 mainHandler.post(this::showImportError);
             }
         });
+    }
+
+    private static Bitmap applyExifOrientation(@NonNull ContentResolver resolver,
+                                               @NonNull Uri uri,
+                                               @NonNull Bitmap src) {
+        int rotationDegrees = 0;
+        try (InputStream exifStream = resolver.openInputStream(uri)) {
+            if (exifStream != null) {
+                ExifInterface exif = new ExifInterface(exifStream);
+                int orientation = exif.getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                switch (orientation) {
+                    case ExifInterface.ORIENTATION_ROTATE_90:
+                        rotationDegrees = 90;
+                        break;
+                    case ExifInterface.ORIENTATION_ROTATE_180:
+                        rotationDegrees = 180;
+                        break;
+                    case ExifInterface.ORIENTATION_ROTATE_270:
+                        rotationDegrees = 270;
+                        break;
+                    default:
+                        rotationDegrees = 0;
+                        break;
+                }
+            }
+        } catch (Exception ignored) {
+            return src;
+        }
+        if (rotationDegrees == 0) {
+            return src;
+        }
+        Matrix matrix = new Matrix();
+        matrix.postRotate(rotationDegrees);
+        Bitmap rotated = Bitmap.createBitmap(src, 0, 0, src.getWidth(), src.getHeight(), matrix, true);
+        if (rotated != src && !src.isRecycled()) {
+            src.recycle();
+        }
+        return rotated;
+    }
+
+    private static Bitmap centerCropToAspect(@NonNull Bitmap src, int targetW, int targetH) {
+        if (targetW <= 0 || targetH <= 0 || src.getWidth() <= 0 || src.getHeight() <= 0) {
+            return src;
+        }
+        float scale = Math.max((float) targetW / src.getWidth(), (float) targetH / src.getHeight());
+        int scaledW = Math.max(1, Math.round(src.getWidth() * scale));
+        int scaledH = Math.max(1, Math.round(src.getHeight() * scale));
+        Bitmap scaled = (scaledW == src.getWidth() && scaledH == src.getHeight())
+                ? src
+                : Bitmap.createScaledBitmap(src, scaledW, scaledH, true);
+        int cropX = Math.max(0, (scaledW - targetW) / 2);
+        int cropY = Math.max(0, (scaledH - targetH) / 2);
+        int cropW = Math.min(targetW, scaledW - cropX);
+        int cropH = Math.min(targetH, scaledH - cropY);
+        Bitmap cropped = Bitmap.createBitmap(scaled, cropX, cropY, cropW, cropH);
+        if (scaled != src && scaled != cropped && !scaled.isRecycled()) {
+            scaled.recycle();
+        }
+        if (cropped != src && !src.isRecycled()) {
+            src.recycle();
+        }
+        return cropped;
     }
 
     private void showImportError() {

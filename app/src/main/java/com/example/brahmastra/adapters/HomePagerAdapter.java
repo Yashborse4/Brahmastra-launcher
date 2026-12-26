@@ -21,7 +21,6 @@ import com.example.brahmastra.utils.HomePagesLayoutHelper;
 import com.example.brahmastra.utils.LauncherPreferences;
 import com.example.brahmastra.views.DeviceHealthWidgetView;
 import com.example.brahmastra.views.PixelClockWidgetView;
-import com.example.brahmastra.views.QuickActionsWidgetView;
 import com.example.brahmastra.views.SessionShiftWidgetView;
 import com.example.brahmastra.widgets.WidgetRegistry;
 import com.example.brahmastra.widgets.WidgetSlotHost;
@@ -163,7 +162,9 @@ public class HomePagerAdapter extends RecyclerView.Adapter<HomePagerAdapter.Home
     }
 
     public void refreshThemeColors() {
-        notifyDataSetChanged();
+        if (!pages.isEmpty()) {
+            notifyItemRangeChanged(0, pages.size());
+        }
     }
 
     private static void applyThemeColorsRecursively(@NonNull View view) {
@@ -171,8 +172,6 @@ public class HomePagerAdapter extends RecyclerView.Adapter<HomePagerAdapter.Home
             ((PixelClockWidgetView) view).refreshThemeColors();
         } else if (view instanceof DeviceHealthWidgetView) {
             ((DeviceHealthWidgetView) view).refreshThemeColors();
-        } else if (view instanceof QuickActionsWidgetView) {
-            ((QuickActionsWidgetView) view).refreshThemeColors();
         } else if (view instanceof SessionShiftWidgetView) {
             ((SessionShiftWidgetView) view).refreshThemeColors();
         }

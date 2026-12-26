@@ -1134,6 +1134,50 @@
                         android:textAppearance="@style/TextAppearance.Brahmastra.TitleMedium"
                         android:textColor="?attr/colorOnSurface" />
 
+                    <!-- Home Layout Mode (Mobile flavor only: Drawer vs Standard) -->
+                    <LinearLayout
+                        android:id="@+id/homeLayoutModeSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="6dp"
+                            android:text="Home screen layout"
+                            android:textAppearance="@style/TextAppearance.Brahmastra.LabelLarge"
+                            android:textColor="?attr/colorOnSurfaceVariant" />
+
+                        <com.google.android.material.button.MaterialButtonToggleGroup
+                            android:id="@+id/toggleHomeLayoutMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            app:singleSelection="true"
+                            app:selectionRequired="true">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnHomeModeDrawer"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Drawer" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnHomeModeStandard"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Standard" />
+
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+                    </LinearLayout>
+
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/cardShortcutAddHomeApps"
                         android:layout_width="match_parent"

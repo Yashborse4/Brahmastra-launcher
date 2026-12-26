@@ -147,6 +147,7 @@ public class AppConfig {
     public static final String ACTION_REQUEST_WIFI_DISABLE = "com.example.brahmastra.REQUEST_WIFI_DISABLE";
     public static final String ACTION_REQUEST_BLUETOOTH_DISABLE = "com.example.brahmastra.REQUEST_BLUETOOTH_DISABLE";
     public static final String ACTION_RADIO_POLICY_CHANGED = "com.example.brahmastra.RADIO_POLICY_CHANGED";
+    public static final String ACTION_NOTIFICATION_BADGES_CHANGED = "com.example.brahmastra.NOTIFICATION_BADGES_CHANGED";
     
     /**
      * Session timeout (in milliseconds)

@@ -111,6 +111,10 @@ public final class LauncherPreferences {
     public static final String KEY_DOCK_PACKAGES = "pref_dock_packages";
     public static final String KEY_HOME_TILE_PACKAGES = "pref_home_tile_packages";
     public static final String KEY_HOME_PAGES_LAYOUT = "pref_home_pages_layout";
+    public static final String KEY_HOME_LAYOUT_MODE = "pref_home_layout_mode";
+    public static final String KEY_DEFAULT_HOME_PAGE = "pref_default_home_page";
+    public static final String HOME_MODE_DRAWER = "drawer";
+    public static final String HOME_MODE_STANDARD = "standard";
     public static final String KEY_SHIFT_NOTE = "pref_shift_note";
 
     public static final int DEFAULT_SEED_COLOR = 0xFF1A73E8;
@@ -119,10 +123,19 @@ public final class LauncherPreferences {
 
     private static volatile LauncherPreferences instance;
     private final SharedPreferences prefs;
+    private final boolean lowRamDevice;
 
     private LauncherPreferences(@NonNull Context context) {
         Context appContext = context.getApplicationContext();
         this.prefs = appContext.getSharedPreferences(AppConfig.PREF_NAME, Context.MODE_PRIVATE);
+        boolean lowRam = false;
+        try {
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) appContext.getSystemService(Context.ACTIVITY_SERVICE);
+            lowRam = am != null && am.isLowRamDevice();
+        } catch (Exception ignored) {
+        }
+        this.lowRamDevice = lowRam;
         migrateLegacyPreferences(appContext);
     }
 
@@ -566,6 +579,29 @@ public final class LauncherPreferences {
 
     // --- Drawer & Motion ---
 
+    @NonNull
+    public String getPrefsName() {
+        return AppConfig.PREF_NAME;
+    }
+
+    public int getDefaultHomePage() {
+        return Math.max(0, prefs.getInt(KEY_DEFAULT_HOME_PAGE, 0));
+    }
+
+    public void setDefaultHomePage(int pageIndex) {
+        prefs.edit().putInt(KEY_DEFAULT_HOME_PAGE, Math.max(0, pageIndex)).apply();
+    }
+
+    @NonNull
+    public String getHomeLayoutMode() {
+        return prefs.getString(KEY_HOME_LAYOUT_MODE, HOME_MODE_DRAWER);
+    }
+
+    public void setHomeLayoutMode(@NonNull String mode) {
+        String normalized = HOME_MODE_STANDARD.equals(mode) ? HOME_MODE_STANDARD : HOME_MODE_DRAWER;
+        prefs.edit().putString(KEY_HOME_LAYOUT_MODE, normalized).apply();
+    }
+
     public float getDrawerBlurRadius() {
         return prefs.getFloat(KEY_DRAWER_BLUR_RADIUS, 24f);
     }
@@ -586,7 +622,12 @@ public final class LauncherPreferences {
 
     @NonNull
     public String getAnimationSpeed() {
-        return prefs.getString(KEY_ANIMATION_SPEED, SPEED_STANDARD);
+        String defaultSpeed = isLowRamDevice() ? SPEED_SNAPPY : SPEED_STANDARD;
+        return prefs.getString(KEY_ANIMATION_SPEED, defaultSpeed);
+    }
+
+    private boolean isLowRamDevice() {
+        return lowRamDevice;
     }
 
     public void setAnimationSpeed(@NonNull String speed) {

@@ -211,6 +211,16 @@
             
         <!-- Lock Screen Protector Accessibility Service -->
         <service
+            android:name=".services.LauncherNotificationListenerService"
+            android:exported="true"
+            android:label="Brahmastra Notification Badges"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".services.LockScreenProtectorService"
             android:label="@string/lock_protector_title"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"

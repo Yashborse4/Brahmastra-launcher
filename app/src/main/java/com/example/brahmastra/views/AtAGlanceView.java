@@ -179,15 +179,15 @@ public class AtAGlanceView extends LinearLayout {
 
     public void setUseLightTextOnWallpaper(boolean useLightText) {
         this.useLightOverlayText = useLightText;
+        int shadowColor = useLightText ? 0x80000000 : 0x33FFFFFF;
+        float shadowDy = useLightText ? 1f : 0.5f;
         if (dateText != null) {
             dateText.setTextColor(useLightText ? Color.WHITE : 0xFF1F1F1F);
-            dateText.setShadowLayer(useLightText ? 4f : 0f, 0f, useLightText ? 1f : 0f,
-                    useLightText ? 0x80000000 : Color.TRANSPARENT);
+            dateText.setShadowLayer(useLightText ? 4f : 2f, 0f, shadowDy, shadowColor);
         }
         if (greetingText != null) {
             greetingText.setTextColor(useLightText ? 0xE6FFFFFF : 0xCC1F1F1F);
-            greetingText.setShadowLayer(useLightText ? 3f : 0f, 0f, useLightText ? 1f : 0f,
-                    useLightText ? 0x80000000 : Color.TRANSPARENT);
+            greetingText.setShadowLayer(useLightText ? 3f : 2f, 0f, shadowDy, shadowColor);
         }
     }
 

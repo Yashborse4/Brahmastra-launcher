@@ -11,7 +11,6 @@ import androidx.annotation.Nullable;
 import com.example.brahmastra.views.AtAGlanceView;
 import com.example.brahmastra.views.DeviceHealthWidgetView;
 import com.example.brahmastra.views.PixelClockWidgetView;
-import com.example.brahmastra.views.QuickActionsWidgetView;
 import com.example.brahmastra.views.SessionShiftWidgetView;
 
 import java.util.ArrayList;
@@ -28,11 +27,6 @@ public class WidgetSlotHost extends LinearLayout {
         default void onLongPressWidget(@NonNull String widgetId, @NonNull View anchor) {
             onLongPressCanvas();
         }
-        void onQuickActionsThemeToggle();
-        void onQuickActionsOpenStyle();
-        void onQuickActionsOpenSearch();
-        void onQuickActionsOpenAdmin();
-        void onQuickActionsLaunchPackage(@NonNull String packageName);
         void onAtAGlanceDateClicked();
         void onAtAGlanceShieldClicked();
     }
@@ -152,43 +146,26 @@ public class WidgetSlotHost extends LinearLayout {
                 return view;
             }
             case WidgetRegistry.WIDGET_DEVICE_HEALTH: {
-                return new DeviceHealthWidgetView(ctx);
-            }
-            case WidgetRegistry.WIDGET_QUICK_ACTIONS: {
-                QuickActionsWidgetView view = new QuickActionsWidgetView(ctx);
-                view.setOnQuickActionListener(new QuickActionsWidgetView.OnQuickActionListener() {
-                    @Override
-                    public void onToggleTheme() {
-                        if (hostListener != null) hostListener.onQuickActionsThemeToggle();
-                    }
-
-                    @Override
-                    public void onOpenWallpaperStyle() {
-                        if (hostListener != null) hostListener.onQuickActionsOpenStyle();
-                    }
-
-                    @Override
-                    public void onOpenSearchDrawer() {
-                        if (hostListener != null) hostListener.onQuickActionsOpenSearch();
-                    }
-
-                    @Override
-                    public void onOpenAdminDashboard() {
-                        if (hostListener != null) hostListener.onQuickActionsOpenAdmin();
-                    }
-
-                    @Override
-                    public void onLaunchPackage(@NonNull String packageName) {
-                        if (hostListener != null) hostListener.onQuickActionsLaunchPackage(packageName);
-                    }
-                });
+                DeviceHealthWidgetView view = new DeviceHealthWidgetView(ctx);
+                applyRowSpanMinHeight(ctx, view, widgetId);
                 return view;
             }
             case WidgetRegistry.WIDGET_SESSION_SHIFT: {
-                return new SessionShiftWidgetView(ctx);
+                SessionShiftWidgetView view = new SessionShiftWidgetView(ctx);
+                applyRowSpanMinHeight(ctx, view, widgetId);
+                return view;
             }
             default:
                 return null;
+        }
+    }
+
+    private static void applyRowSpanMinHeight(@NonNull Context ctx, @NonNull View view, @NonNull String widgetId) {
+        int rowSpan = WidgetRegistry.getWidgetRowSpan(ctx, widgetId);
+        int defaultSpan = WidgetRegistry.getWidgetRowCost(widgetId);
+        if (rowSpan != defaultSpan) {
+            float density = ctx.getResources().getDisplayMetrics().density;
+            view.setMinimumHeight(Math.round(rowSpan * 72f * density));
         }
     }
 
