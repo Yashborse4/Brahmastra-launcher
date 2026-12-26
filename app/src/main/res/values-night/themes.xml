@@ -1,73 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base Dark Theme (Night Mode) -->
-    <style name="Base.Theme.Brahmastra" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Primary colors -->
+    <!-- Base Dark Application Theme (Material 3) -->
+    <style name="Theme.Brahmastra" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Primary brand colors -->
         <item name="colorPrimary">@color/primary</item>
         <item name="colorOnPrimary">@color/onPrimary</item>
         <item name="colorPrimaryContainer">@color/primaryContainer</item>
         <item name="colorOnPrimaryContainer">@color/onPrimaryContainer</item>
-        <!-- Secondary colors -->
+
+        <!-- Secondary brand colors -->
         <item name="colorSecondary">@color/secondary</item>
         <item name="colorOnSecondary">@color/onSecondary</item>
         <item name="colorSecondaryContainer">@color/secondaryContainer</item>
         <item name="colorOnSecondaryContainer">@color/onSecondaryContainer</item>
+
         <!-- Tertiary colors -->
         <item name="colorTertiary">@color/tertiary</item>
         <item name="colorOnTertiary">@color/onTertiary</item>
         <item name="colorTertiaryContainer">@color/tertiaryContainer</item>
         <item name="colorOnTertiaryContainer">@color/onTertiaryContainer</item>
-        <!-- Surface and background -->
+
+        <!-- M3 Surface Container Hierarchy -->
         <item name="colorSurface">@color/surface</item>
-        <item name="colorOnSurface">@color/onSurface</item>
+        <item name="colorSurfaceContainerLowest">@color/surfaceContainerLowest</item>
+        <item name="colorSurfaceContainerLow">@color/surfaceContainerLow</item>
+        <item name="colorSurfaceContainer">@color/surfaceContainer</item>
+        <item name="colorSurfaceContainerHigh">@color/surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/surfaceContainerHighest</item>
         <item name="colorSurfaceVariant">@color/surfaceVariant</item>
+        <item name="colorOnSurface">@color/onSurface</item>
         <item name="colorOnSurfaceVariant">@color/onSurfaceVariant</item>
         <item name="android:colorBackground">@color/background</item>
         <item name="colorOnBackground">@color/onBackground</item>
-        <!-- Outline colors -->
+
+        <!-- Outline & Error -->
         <item name="colorOutline">@color/outline</item>
         <item name="colorOutlineVariant">@color/outlineVariant</item>
-        <!-- System bars -->
-        <item name="android:statusBarColor">@color/background</item>
-        <item name="android:navigationBarColor">@color/background</item>
+        <item name="colorError">@color/error</item>
+        <item name="colorOnError">@color/onError</item>
+        <item name="colorErrorContainer">@color/errorContainer</item>
+        <item name="colorOnErrorContainer">@color/onErrorContainer</item>
+
+        <!-- Edge-to-edge system bars (Dark) -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <!-- Window properties -->
-        <item name="android:windowBackground">@color/background</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
+
+        <!-- Window properties -->
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorForeground">@color/onBackground</item>
+        <item name="android:textColorPrimary">@color/onSurface</item>
+        <item name="android:textColorSecondary">@color/onSurfaceVariant</item>
+
+        <!-- M3 Transitions & Dialogs -->
+        <item name="android:windowActivityTransitions">true</item>
+        <item name="materialAlertDialogTheme">@style/PixelAlertDialogTheme</item>
     </style>
-    
-    <!-- Dark Theme for Admin -->
-    <style name="Theme.Brahmastra.Admin" parent="Base.Theme.Brahmastra">
-        <item name="colorPrimary">@color/admin_gradient_center</item>
-        <item name="colorOnPrimary">@color/onPrimary</item>
-        <item name="colorSecondary">@color/accent_dark</item>
-        <item name="android:statusBarColor">@color/admin_gradient_start</item>
-        <item name="android:navigationBarColor">@color/admin_gradient_start</item>
+
+    <!-- Admin theme (consistent M3 tonal palette) -->
+    <style name="Theme.Brahmastra.Admin" parent="Theme.Brahmastra">
+        <item name="toolbarStyle">@style/Widget.Brahmastra.Toolbar</item>
     </style>
-    
+
+    <!-- Wallpaper & Style Hub Theme -->
+    <style name="Theme.Brahmastra.WallpaperStyle" parent="Theme.Brahmastra">
+        <item name="android:windowBackground">?attr/colorSurface</item>
+    </style>
+
     <!-- Fullscreen Dark Theme -->
-    <style name="Theme.Brahmastra.Fullscreen" parent="Base.Theme.Brahmastra">
+    <style name="Theme.Brahmastra.Fullscreen" parent="Theme.Brahmastra">
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
-    
+
     <!-- Launcher Theme for Night Mode -->
-    <style name="LauncherTheme.Fullscreen" parent="Base.Theme.Brahmastra">
-        <item name="android:windowFullscreen">true</item>
+    <style name="LauncherTheme.Fullscreen" parent="Theme.Brahmastra">
+        <item name="android:windowFullscreen">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowBackground">@color/black</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <!-- ============================================================ -->
+    <!-- Material You Curated Palette ThemeOverlays (Dark Mode)       -->
+    <!-- ============================================================ -->
+
+    <style name="ThemeOverlay.Brahmastra.Palette.Blue" parent="">
+        <item name="colorPrimary">#A8C7FA</item>
+        <item name="colorOnPrimary">#062E6F</item>
+        <item name="colorPrimaryContainer">#0842A0</item>
+        <item name="colorOnPrimaryContainer">#D3E3FD</item>
+        <item name="colorSecondary">#C4C7C5</item>
+        <item name="colorSecondaryContainer">#2E3136</item>
+        <item name="colorOnSecondaryContainer">#E3E3E3</item>
+        <item name="colorTertiary">#7FCFFF</item>
+        <item name="colorTertiaryContainer">#004A77</item>
+        <item name="colorOnTertiaryContainer">#C2E7FF</item>
+    </style>
+
+    <style name="ThemeOverlay.Brahmastra.Palette.Sage" parent="">
+        <item name="colorPrimary">#9CD67D</item>
+        <item name="colorOnPrimary">#0C3900</item>
+        <item name="colorPrimaryContainer">#205107</item>
+        <item name="colorOnPrimaryContainer">#B8F397</item>
+        <item name="colorSecondary">#BDCBAF</item>
+        <item name="colorSecondaryContainer">#3E4A35</item>
+        <item name="colorOnSecondaryContainer">#D9E7CB</item>
+        <item name="colorTertiary">#A0CFD0</item>
+        <item name="colorTertiaryContainer">#1E4E4F</item>
+        <item name="colorOnTertiaryContainer">#BBEBEC</item>
+        <item name="colorSurface">#11140F</item>
+        <item name="colorSurfaceContainerLowest">#0B0F0A</item>
+        <item name="colorSurfaceContainerLow">#191D16</item>
+        <item name="colorSurfaceContainer">#1D211A</item>
+        <item name="colorSurfaceContainerHigh">#272B24</item>
+        <item name="colorSurfaceContainerHighest">#32362F</item>
+    </style>
+
+    <style name="ThemeOverlay.Brahmastra.Palette.Terracotta" parent="">
+        <item name="colorPrimary">#FFB3B4</item>
+        <item name="colorOnPrimary">#5F121C</item>
+        <item name="colorPrimaryContainer">#7D2930</item>
+        <item name="colorOnPrimaryContainer">#FFDAD9</item>
+        <item name="colorSecondary">#E6BDBC</item>
+        <item name="colorSecondaryContainer">#5D3F3F</item>
+        <item name="colorOnSecondaryContainer">#FFDAD9</item>
+        <item name="colorTertiary">#E5C18D</item>
+        <item name="colorTertiaryContainer">#5B421A</item>
+        <item name="colorOnTertiaryContainer">#FFDDAF</item>
+        <item name="colorSurface">#1A1111</item>
+        <item name="colorSurfaceContainerLowest">#140C0C</item>
+        <item name="colorSurfaceContainerLow">#221919</item>
+        <item name="colorSurfaceContainer">#271D1D</item>
+        <item name="colorSurfaceContainerHigh">#322828</item>
+        <item name="colorSurfaceContainerHighest">#3D3232</item>
+    </style>
+
+    <style name="ThemeOverlay.Brahmastra.Palette.Lavender" parent="">
+        <item name="colorPrimary">#D0BCFF</item>
+        <item name="colorOnPrimary">#381E72</item>
+        <item name="colorPrimaryContainer">#4F378B</item>
+        <item name="colorOnPrimaryContainer">#EADDFF</item>
+        <item name="colorSecondary">#CCC2DC</item>
+        <item name="colorSecondaryContainer">#4A4458</item>
+        <item name="colorOnSecondaryContainer">#E8DEF8</item>
+        <item name="colorTertiary">#EFB8C8</item>
+        <item name="colorTertiaryContainer">#633B48</item>
+        <item name="colorOnTertiaryContainer">#FFD8E4</item>
+        <item name="colorSurface">#141218</item>
+        <item name="colorSurfaceContainerLowest">#0F0D13</item>
+        <item name="colorSurfaceContainerLow">#1D1B20</item>
+        <item name="colorSurfaceContainer">#211F26</item>
+        <item name="colorSurfaceContainerHigh">#2B2930</item>
+        <item name="colorSurfaceContainerHighest">#36343B</item>
+    </style>
+
+    <style name="ThemeOverlay.Brahmastra.Palette.Monochrome" parent="">
+        <item name="colorPrimary">#E2E2E2</item>
+        <item name="colorOnPrimary">#1A1C1E</item>
+        <item name="colorPrimaryContainer">#444746</item>
+        <item name="colorOnPrimaryContainer">#E3E3E3</item>
+        <item name="colorSecondary">#C6C6C6</item>
+        <item name="colorSecondaryContainer">#3B3B3B</item>
+        <item name="colorOnSecondaryContainer">#E2E2E2</item>
+        <item name="colorTertiary">#C4C7C5</item>
+        <item name="colorTertiaryContainer">#333537</item>
+        <item name="colorOnTertiaryContainer">#E3E3E3</item>
+        <item name="colorSurface">#121212</item>
+        <item name="colorSurfaceContainerLowest">#0C0C0C</item>
+        <item name="colorSurfaceContainerLow">#1A1A1A</item>
+        <item name="colorSurfaceContainer">#1E1E1E</item>
+        <item name="colorSurfaceContainerHigh">#292929</item>
+        <item name="colorSurfaceContainerHighest">#343434</item>
     </style>
 </resources>

@@ -6,4 +6,7 @@
     <item name="pulse_animator" type="id" />
     <item name="theme_transition" type="id" />
     <item name="spring_animator" type="id" />
+    <item name="dynamic_bg_animator" type="id" />
+    <item name="dynamic_img_animator" type="id" />
+    <item name="dynamic_txt_animator" type="id" />
 </resources>

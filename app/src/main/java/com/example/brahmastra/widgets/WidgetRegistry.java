@@ -1,0 +1,257 @@
+package com.example.brahmastra.widgets;
+
+import android.content.Context;
+import android.text.TextUtils;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.example.brahmastra.utils.LauncherPreferences;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Registry and persistence manager for Brahmastra's built-in in-process Material 3 widgets.
+ * Delegates enabled widgets and clock style to {@link LauncherPreferences}.
+ */
+public final class WidgetRegistry {
+
+    private static final String KEY_WIDGET_PAGES = "pref_widget_pages";
+    private static final String KEY_AT_A_GLANCE_VARIANT = "pref_at_a_glance_variant";
+
+    public static final String WIDGET_AT_A_GLANCE = "at_a_glance";
+    public static final String WIDGET_M3_CLOCK = "m3_clock";
+    public static final String WIDGET_DEVICE_HEALTH = "device_health_kiosk";
+    public static final String WIDGET_QUICK_ACTIONS = "quick_actions";
+    public static final String WIDGET_SESSION_SHIFT = "kiosk_shift_notes";
+
+    public static final class WidgetSpec {
+        @NonNull public final String id;
+        @NonNull public final String title;
+        @NonNull public final String description;
+        public final int defaultPage;
+        @NonNull public final List<String> styleVariants;
+
+        public WidgetSpec(
+                @NonNull String id,
+                @NonNull String title,
+                @NonNull String description,
+                int defaultPage,
+                @NonNull List<String> styleVariants) {
+            this.id = id;
+            this.title = title;
+            this.description = description;
+            this.defaultPage = defaultPage;
+            this.styleVariants = Collections.unmodifiableList(styleVariants);
+        }
+    }
+
+    private static final List<WidgetSpec> SPECS = Collections.unmodifiableList(Arrays.asList(
+            new WidgetSpec(
+                    WIDGET_AT_A_GLANCE,
+                    "At a Glance",
+                    "Date, greeting, kiosk shield & live micro-status",
+                    0,
+                    Arrays.asList("expressive", "compact")
+            ),
+            new WidgetSpec(
+                    WIDGET_M3_CLOCK,
+                    "Material You Clock",
+                    "Stacked digital, compact pill, or scalloped analog dial",
+                    0,
+                    Arrays.asList(
+                            LauncherPreferences.CLOCK_STACKED,
+                            LauncherPreferences.CLOCK_COMPACT,
+                            LauncherPreferences.CLOCK_ANALOG
+                    )
+            ),
+            new WidgetSpec(
+                    WIDGET_DEVICE_HEALTH,
+                    "Device Health & Kiosk",
+                    "Battery, Wi-Fi/BT policy, lock guard & storage",
+                    1,
+                    Collections.emptyList()
+            ),
+            new WidgetSpec(
+                    WIDGET_QUICK_ACTIONS,
+                    "Quick Actions",
+                    "Theme toggle, Wallpaper & Style, Search & utility shortcut",
+                    1,
+                    Collections.emptyList()
+            ),
+            new WidgetSpec(
+                    WIDGET_SESSION_SHIFT,
+                    "Session & Shift Notes",
+                    "30-min session countdown, operator badge & local note",
+                    1,
+                    Collections.emptyList()
+            )
+    ));
+
+    private WidgetRegistry() {
+    }
+
+    @NonNull
+    public static List<WidgetSpec> getAllWidgets() {
+        return SPECS;
+    }
+
+    @Nullable
+    public static WidgetSpec getWidgetSpec(@Nullable String widgetId) {
+        if (widgetId == null) return null;
+        for (WidgetSpec spec : SPECS) {
+            if (spec.id.equals(widgetId)) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    @NonNull
+    public static Set<String> getEnabledWidgetIds(@NonNull Context context) {
+        return LauncherPreferences.getInstance(context).getEnabledWidgets();
+    }
+
+    public static boolean isWidgetEnabled(@NonNull Context context, @NonNull String widgetId) {
+        return LauncherPreferences.getInstance(context).isWidgetEnabled(widgetId);
+    }
+
+    public static void setWidgetEnabled(@NonNull Context context, @NonNull String widgetId, boolean enabled) {
+        LauncherPreferences.getInstance(context).setWidgetEnabled(widgetId, enabled);
+    }
+
+    public static int getWidgetPage(@NonNull Context context, @NonNull String widgetId) {
+        Map<String, Integer> map = loadPageMap(context);
+        Integer page = map.get(widgetId);
+        if (page != null) {
+            return Math.max(0, Math.min(3, page));
+        }
+        WidgetSpec spec = getWidgetSpec(widgetId);
+        return spec != null ? spec.defaultPage : 0;
+    }
+
+    public static void setWidgetPage(@NonNull Context context, @NonNull String widgetId, int pageIndex) {
+        int clamped = Math.max(0, Math.min(3, pageIndex));
+        Map<String, Integer> map = loadPageMap(context);
+        map.put(widgetId, clamped);
+        savePageMap(context, map);
+    }
+
+    @NonNull
+    public static List<String> getEnabledWidgetsForPage(@NonNull Context context, int pageIndex) {
+        Set<String> enabled = getEnabledWidgetIds(context);
+        List<String> result = new ArrayList<>();
+        for (WidgetSpec spec : SPECS) {
+            if (enabled.contains(spec.id) && getWidgetPage(context, spec.id) == pageIndex) {
+                result.add(spec.id);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Returns enabled widgets placed inside ViewPager2 pages (excludes At a Glance header).
+     */
+    @NonNull
+    public static List<String> getCanvasWidgetsForPage(@NonNull Context context, int pageIndex) {
+        Set<String> enabled = getEnabledWidgetIds(context);
+        List<String> result = new ArrayList<>();
+        for (WidgetSpec spec : SPECS) {
+            if (WIDGET_AT_A_GLANCE.equals(spec.id)) {
+                continue;
+            }
+            if (enabled.contains(spec.id) && getWidgetPage(context, spec.id) == pageIndex) {
+                result.add(spec.id);
+            }
+        }
+        return result;
+    }
+
+    public static int getHighestAssignedCanvasWidgetPage(@NonNull Context context) {
+        Set<String> enabled = getEnabledWidgetIds(context);
+        int maxPage = 0;
+        for (String id : enabled) {
+            if (WIDGET_AT_A_GLANCE.equals(id)) {
+                continue;
+            }
+            int p = getWidgetPage(context, id);
+            if (p > maxPage) {
+                maxPage = p;
+            }
+        }
+        return maxPage;
+    }
+
+    public static int getHighestAssignedWidgetPage(@NonNull Context context) {
+        Set<String> enabled = getEnabledWidgetIds(context);
+        int maxPage = 0;
+        for (String id : enabled) {
+            int p = getWidgetPage(context, id);
+            if (p > maxPage) {
+                maxPage = p;
+            }
+        }
+        return maxPage;
+    }
+
+    @NonNull
+    public static String getClockStyle(@NonNull Context context) {
+        return LauncherPreferences.getInstance(context).getClockStyle();
+    }
+
+    public static void setClockStyle(@NonNull Context context, @NonNull String style) {
+        LauncherPreferences.getInstance(context).setClockStyle(style);
+    }
+
+    @NonNull
+    public static String getAtAGlanceVariant(@NonNull Context context) {
+        String raw = LauncherPreferences.getInstance(context).getRawPrefs()
+                .getString(KEY_AT_A_GLANCE_VARIANT, "expressive");
+        return raw != null ? raw : "expressive";
+    }
+
+    public static void setAtAGlanceVariant(@NonNull Context context, @NonNull String variant) {
+        LauncherPreferences.getInstance(context).getRawPrefs()
+                .edit()
+                .putString(KEY_AT_A_GLANCE_VARIANT, variant)
+                .apply();
+    }
+
+    private static Map<String, Integer> loadPageMap(@NonNull Context context) {
+        String raw = LauncherPreferences.getInstance(context).getRawPrefs()
+                .getString(KEY_WIDGET_PAGES, "");
+        Map<String, Integer> map = new HashMap<>();
+        if (TextUtils.isEmpty(raw)) {
+            return map;
+        }
+        for (String entry : raw.split(",")) {
+            int eq = entry.indexOf('=');
+            if (eq <= 0 || eq >= entry.length() - 1) continue;
+            try {
+                map.put(entry.substring(0, eq).trim(), Integer.parseInt(entry.substring(eq + 1).trim()));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return map;
+    }
+
+    private static void savePageMap(@NonNull Context context, @NonNull Map<String, Integer> map) {
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (Map.Entry<String, Integer> e : map.entrySet()) {
+            if (!first) sb.append(',');
+            first = false;
+            sb.append(e.getKey()).append('=').append(e.getValue());
+        }
+        LauncherPreferences.getInstance(context).getRawPrefs()
+                .edit()
+                .putString(KEY_WIDGET_PAGES, sb.toString())
+                .apply();
+    }
+}

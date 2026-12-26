@@ -84,7 +84,6 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.AppViewHolder> {
                 // Set app name
                 if (holder.appNameTextView != null) {
                     holder.appNameTextView.setText(app.getAppName());
-                    Log.d(TAG, "Setting app name: " + app.getAppName() + " for position " + position);
                 }
                 
                 // Set app icon
@@ -92,27 +91,21 @@ public class AppAdapter extends RecyclerView.Adapter<AppAdapter.AppViewHolder> {
                     Drawable iconDrawable = app.getAppIcon();
                     
                     if (iconDrawable != null) {
-                        Log.d(TAG, "Setting app icon from AppInfo for " + app.getAppName());
                         holder.appIconImageView.setImageDrawable(iconDrawable);
                     } else {
-                        Log.w(TAG, "App icon is null for " + app.getAppName() + ", using fallback");
-                        
                         // Use ic_apps as fallback
                         try {
                             Context context = holder.itemView.getContext();
                             Drawable appsIcon = ContextCompat.getDrawable(context, R.drawable.ic_apps);
                             if (appsIcon != null) {
-                                Log.d(TAG, "Using ic_apps for " + app.getAppName());
                                 holder.appIconImageView.setImageDrawable(appsIcon);
                             } else {
                                 // Use ic_launcher_foreground as fallback
                                 Drawable foreground = ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground);
                                 if (foreground != null) {
-                                    Log.d(TAG, "Using ic_launcher_foreground for " + app.getAppName());
                                     holder.appIconImageView.setImageDrawable(foreground);
                                 } else {
                                     // Final fallback - colored square
-                                    Log.d(TAG, "Using colored square for " + app.getAppName());
                                     holder.appIconImageView.setImageDrawable(new ColorDrawable(0xFF5C6BC0));
                                 }
                             }

@@ -11,6 +11,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -65,19 +66,49 @@ public class WallpaperUtils {
     public static void loadWallpaperFromUri(Context context, Uri uri, WallpaperCallback callback) {
         executor.execute(() -> {
             try {
-                InputStream inputStream = context.getContentResolver().openInputStream(uri);
-                Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
-                
+                final int maxDimension = 1920;
+                BitmapFactory.Options boundsOptions = new BitmapFactory.Options();
+                boundsOptions.inJustDecodeBounds = true;
+
+                try (InputStream boundsStream = context.getContentResolver().openInputStream(uri)) {
+                    if (boundsStream == null) {
+                        mainHandler.post(() -> callback.onWallpaperError(
+                                new Exception("Unable to open wallpaper URI stream")));
+                        return;
+                    }
+                    BitmapFactory.decodeStream(boundsStream, null, boundsOptions);
+                }
+
+                BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
+                int inSampleSize = 1;
+                int srcWidth = boundsOptions.outWidth;
+                int srcHeight = boundsOptions.outHeight;
+                if (srcWidth > maxDimension || srcHeight > maxDimension) {
+                    int halfWidth = srcWidth / 2;
+                    int halfHeight = srcHeight / 2;
+                    while ((halfWidth / inSampleSize) >= maxDimension
+                            || (halfHeight / inSampleSize) >= maxDimension) {
+                        inSampleSize *= 2;
+                    }
+                }
+                decodeOptions.inSampleSize = inSampleSize;
+
+                Bitmap bitmap;
+                try (InputStream decodeStream = context.getContentResolver().openInputStream(uri)) {
+                    if (decodeStream == null) {
+                        mainHandler.post(() -> callback.onWallpaperError(
+                                new Exception("Unable to open wallpaper URI stream")));
+                        return;
+                    }
+                    bitmap = BitmapFactory.decodeStream(decodeStream, null, decodeOptions);
+                }
+
                 if (bitmap != null) {
                     Drawable wallpaper = new BitmapDrawable(context.getResources(), bitmap);
                     mainHandler.post(() -> callback.onWallpaperLoaded(wallpaper));
                 } else {
                     mainHandler.post(() -> callback.onWallpaperError(
                         new Exception("Failed to decode wallpaper from URI")));
-                }
-                
-                if (inputStream != null) {
-                    inputStream.close();
                 }
             } catch (Exception e) {
                 Log.e(TAG, "Error loading wallpaper from URI", e);
@@ -91,16 +122,17 @@ public class WallpaperUtils {
      */
     public static Drawable createGradientWallpaper(Context context, int startColor, int endColor, 
             float angle, int width, int height) {
-        
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        int safeWidth = Math.max(1, width);
+        int safeHeight = Math.max(1, height);
+        Bitmap bitmap = Bitmap.createBitmap(safeWidth, safeHeight, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         
         // Calculate gradient coordinates based on angle
         float angleRad = (float) Math.toRadians(angle);
-        float x0 = (float) (width * 0.5 - Math.cos(angleRad) * width * 0.5);
-        float y0 = (float) (height * 0.5 - Math.sin(angleRad) * height * 0.5);
-        float x1 = (float) (width * 0.5 + Math.cos(angleRad) * width * 0.5);
-        float y1 = (float) (height * 0.5 + Math.sin(angleRad) * height * 0.5);
+        float x0 = (float) (safeWidth * 0.5 - Math.cos(angleRad) * safeWidth * 0.5);
+        float y0 = (float) (safeHeight * 0.5 - Math.sin(angleRad) * safeHeight * 0.5);
+        float x1 = (float) (safeWidth * 0.5 + Math.cos(angleRad) * safeWidth * 0.5);
+        float y1 = (float) (safeHeight * 0.5 + Math.sin(angleRad) * safeHeight * 0.5);
         
         LinearGradient gradient = new LinearGradient(x0, y0, x1, y1, 
                 startColor, endColor, Shader.TileMode.CLAMP);
@@ -108,7 +140,7 @@ public class WallpaperUtils {
         Paint paint = new Paint();
         paint.setShader(gradient);
         
-        canvas.drawRect(0, 0, width, height, paint);
+        canvas.drawRect(0, 0, safeWidth, safeHeight, paint);
         
         return new BitmapDrawable(context.getResources(), bitmap);
     }
@@ -131,8 +163,8 @@ public class WallpaperUtils {
             }
 
             // Scale down for performance
-            int scaledWidth = originalBitmap.getWidth() / 4;
-            int scaledHeight = originalBitmap.getHeight() / 4;
+            int scaledWidth = Math.max(1, originalBitmap.getWidth() / 4);
+            int scaledHeight = Math.max(1, originalBitmap.getHeight() / 4);
             Bitmap scaledBitmap = Bitmap.createScaledBitmap(originalBitmap, 
                     scaledWidth, scaledHeight, false);
 
@@ -155,18 +187,20 @@ public class WallpaperUtils {
      * Converts drawable to bitmap
      */
     private static Bitmap drawableToBitmap(Drawable drawable) {
+        if (drawable == null) {
+            return null;
+        }
         if (drawable instanceof BitmapDrawable) {
             BitmapDrawable bitmapDrawable = (BitmapDrawable) drawable;
-            if (bitmapDrawable.getBitmap() != null) {
-                return bitmapDrawable.getBitmap();
+            Bitmap bmp = bitmapDrawable.getBitmap();
+            if (bmp != null && !bmp.isRecycled() && bmp.getWidth() > 0 && bmp.getHeight() > 0) {
+                return bmp;
             }
         }
 
-        Bitmap bitmap = Bitmap.createBitmap(
-                drawable.getIntrinsicWidth() > 0 ? drawable.getIntrinsicWidth() : 1,
-                drawable.getIntrinsicHeight() > 0 ? drawable.getIntrinsicHeight() : 1,
-                Bitmap.Config.ARGB_8888
-        );
+        int width = drawable.getIntrinsicWidth() > 0 ? Math.min(drawable.getIntrinsicWidth(), 512) : 256;
+        int height = drawable.getIntrinsicHeight() > 0 ? Math.min(drawable.getIntrinsicHeight(), 512) : 256;
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
 
         Canvas canvas = new Canvas(bitmap);
         drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
@@ -182,7 +216,11 @@ public class WallpaperUtils {
         // Simplified blur implementation
         // In a real app, you might want to use RenderScript or a more sophisticated blur algorithm
         
-        Bitmap blurred = bitmap.copy(bitmap.getConfig(), true);
+        Bitmap.Config copyConfig = getMutableCopyConfig(bitmap);
+        Bitmap blurred = bitmap.copy(copyConfig, true);
+        if (blurred == null) {
+            return bitmap;
+        }
         int width = blurred.getWidth();
         int height = blurred.getHeight();
         
@@ -251,7 +289,11 @@ public class WallpaperUtils {
             return originalWallpaper;
         }
 
-        Bitmap tintedBitmap = originalBitmap.copy(originalBitmap.getConfig(), true);
+        Bitmap.Config copyConfig = getMutableCopyConfig(originalBitmap);
+        Bitmap tintedBitmap = originalBitmap.copy(copyConfig, true);
+        if (tintedBitmap == null) {
+            return originalWallpaper;
+        }
         Canvas canvas = new Canvas(tintedBitmap);
         
         Paint tintPaint = new Paint();
@@ -261,6 +303,14 @@ public class WallpaperUtils {
         canvas.drawRect(0, 0, tintedBitmap.getWidth(), tintedBitmap.getHeight(), tintPaint);
         
         return new BitmapDrawable(context.getResources(), tintedBitmap);
+    }
+
+    private static Bitmap.Config getMutableCopyConfig(Bitmap bitmap) {
+        Bitmap.Config config = bitmap.getConfig();
+        if (config == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE)) {
+            return Bitmap.Config.ARGB_8888;
+        }
+        return config;
     }
 
     /**

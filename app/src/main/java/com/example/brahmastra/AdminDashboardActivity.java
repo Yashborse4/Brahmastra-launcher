@@ -1,8 +1,10 @@
 package com.example.brahmastra;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.admin.DevicePolicyManager;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -18,50 +20,62 @@ import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.util.Log;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.Toolbar;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
+import com.example.brahmastra.managers.SystemControlManager;
 import com.example.brahmastra.receivers.BrahmastraDeviceAdminReceiver;
+import com.example.brahmastra.services.KioskPersistenceService;
 import com.example.brahmastra.services.LockScreenProtectorService;
+import com.example.brahmastra.services.NetworkMonitorService;
+import com.example.brahmastra.services.OverlayService;
+import com.example.brahmastra.utils.SecurityAuditLogger;
 import com.example.brahmastra.utils.SessionManager;
+import com.example.brahmastra.utils.UiPolishUtils;
+import com.google.android.material.appbar.AppBarLayout;
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.radiobutton.MaterialRadioButton;
-import com.google.android.material.switchmaterial.SwitchMaterial;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 
-public class AdminDashboardActivity extends AppCompatActivity {
+public class AdminDashboardActivity extends BaseKioskActivity {
 
     private static final String TAG = "AdminDashboardActivity";
-    private SwitchMaterial switchWifi;
-    private SwitchMaterial switchBluetooth;
-    private SwitchMaterial switchAllowUserSettings;
-    private SwitchMaterial switchShowAllApps;
-    private SwitchMaterial switchLockProtector;
-    private SwitchMaterial switchBlockQuickSettings;
+    private MaterialSwitch switchWifi;
+    private MaterialSwitch switchBluetooth;
+    private MaterialSwitch switchAllowUserSettings;
+    private MaterialSwitch switchShowAllApps;
+    private MaterialSwitch switchLockProtector;
+    private MaterialSwitch switchBlockQuickSettings;
     private LinearLayout layoutPowerOffMenuText;
     private TextView textViewPowerOffMenuValues;
     private MaterialButton buttonEnableLockProtectorAccessibility;
     private MaterialButton buttonEnableAdmin;
     private MaterialButton buttonSetupPermissions;
     private MaterialButton buttonWhitelistApps;
+    private MaterialButton buttonWallpaperStyle;
     private MaterialButton buttonChangeAdminPassword;
     private MaterialButton buttonViewAuditLog;
+    private MaterialButton buttonExitKioskMode;
     private MaterialButton buttonExitAdmin;
+    private android.view.View cardKioskStatusWarning;
+    private TextView textKioskStatusWarning;
+    private MaterialButton buttonFixKioskStatus;
 
     // Launcher controls
-    private RadioGroup radioGroupLauncher;
-    private MaterialRadioButton radioMainLauncher;
-    private MaterialRadioButton radioModernLauncher;
     private MaterialButton buttonApplyLauncher;
     
     private WifiManager wifiManager;
@@ -72,6 +86,20 @@ public class AdminDashboardActivity extends AppCompatActivity {
     // Session manager for handling session timeouts
     private SessionManager sessionManager;
     private boolean isUpdatingUi = false;
+    private boolean pendingBluetoothPolicyState = false;
+
+    private final ActivityResultLauncher<String> bluetoothConnectPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    applyBluetoothToggle(pendingBluetoothPolicyState);
+                } else {
+                    Toast.makeText(this, "Bluetooth permission required to control Bluetooth", Toast.LENGTH_SHORT).show();
+                    updateSwitchStates();
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> radioSettingsFallbackLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> updateSwitchStates());
 
     private static final String PREF_NAME = "BrahmastraPrefs";
     private static final String KEY_IS_LOGGED_IN = "isLoggedIn";
@@ -79,8 +107,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
     private static final boolean KEY_EXPIRE=false;
     private static final int REQUEST_CODE_ENABLE_ADMIN = 1;
 
-    // Preferences for launcher
-    private static final String KEY_LAUNCHER_SELECTION = "launcher_selection"; // values: "classic" or "modern"
+    // ModernLauncherActivity is the sole HOME activity
     
     // Permission request codes
     private static final int REQUEST_CODE_QUERY_ALL_PACKAGES = 200;
@@ -90,19 +117,36 @@ public class AdminDashboardActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         
         try {
+            UiPolishUtils.enableEdgeToEdge(this);
             setContentView(R.layout.activity_admin_dashboard);
+
+            AppBarLayout appBar = findViewById(R.id.adminAppBar);
+            LinearLayout content = findViewById(R.id.adminContentContainer);
+            if (findViewById(R.id.adminRoot) != null && appBar != null && content != null) {
+                final int baseBottom = content.getPaddingBottom();
+                ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.adminRoot), (v, insets) -> {
+                    Insets sys = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+                    appBar.setPadding(sys.left, sys.top, sys.right, 0);
+                    content.setPadding(
+                            content.getPaddingLeft(),
+                            content.getPaddingTop(),
+                            content.getPaddingRight(),
+                            baseBottom + sys.bottom
+                    );
+                    return insets;
+                });
+            }
             
             // Initialize session manager
             sessionManager = SessionManager.getInstance(this);
-            
-            // Validate session before proceeding
-            if (!sessionManager.validateSessionAndLogoutIfExpired(this)) {
-                // Session expired, user will be redirected to login
+
+            // Validate session AND enforce Admin role before proceeding
+            if (!enforceAdminAccess()) {
                 return;
             }
             
             // Set up toolbar
-            Toolbar toolbar = findViewById(R.id.toolbar);
+            MaterialToolbar toolbar = findViewById(R.id.toolbar);
             setSupportActionBar(toolbar);
             if (getSupportActionBar() != null) {
                 getSupportActionBar().setDisplayShowTitleEnabled(true);
@@ -118,9 +162,6 @@ public class AdminDashboardActivity extends AppCompatActivity {
             // Update switch states
             updateSwitchStates();
 
-            // Initialize launcher UI state
-            initLauncherUIState();
-            
             // Initialize default whitelist if needed
             initializeDefaultWhitelist();
             
@@ -135,25 +176,63 @@ public class AdminDashboardActivity extends AppCompatActivity {
     }
     
     @Override
-    protected void onResume() {
-        super.onResume();
-        
-        // Validate session on resume to catch timeouts when user returns
-        if (sessionManager != null && !sessionManager.validateSessionAndLogoutIfExpired(this)) {
-            // Session expired, user will be redirected to login
+    protected void onResumeKiosk() {
+        // Validate session AND enforce Admin role on resume
+        if (!enforceAdminAccess()) {
             return;
         }
-        updateLockProtectorUI();
+        updateSwitchStates();
+        updateKioskProtectionStatusBanner();
+    }
+
+    private void updateKioskProtectionStatusBanner() {
+        if (cardKioskStatusWarning == null || textKioskStatusWarning == null) {
+            return;
+        }
+        StringBuilder missing = new StringBuilder();
+        boolean isDeviceOwner = devicePolicyManager != null
+                && devicePolicyManager.isDeviceOwnerApp(getPackageName());
+        if (!isDeviceOwner) {
+            missing.append("• Device Owner not provisioned (full OS LockTask unavailable)\n");
+        }
+        if (!com.example.brahmastra.utils.PermissionUtils.isDefaultLauncher(this)) {
+            missing.append("• Not set as Default Home Launcher\n");
+        }
+        if (!com.example.brahmastra.utils.PermissionUtils.isUsageStatsGranted(this)) {
+            missing.append("• Usage Access missing (foreground watchdog degraded)\n");
+        }
+        if (!com.example.brahmastra.utils.PermissionUtils.isAccessibilityServiceEnabled(this)) {
+            missing.append("• Accessibility Lock Protector disabled\n");
+        }
+        if (missing.length() > 0) {
+            textKioskStatusWarning.setText(missing.toString().trim());
+            cardKioskStatusWarning.setVisibility(android.view.View.VISIBLE);
+        } else {
+            cardKioskStatusWarning.setVisibility(android.view.View.GONE);
+        }
+    }
+
+    private boolean enforceAdminAccess() {
+        if (sessionManager == null || !sessionManager.validateSessionAndLogoutIfExpired(this)) {
+            return false;
+        }
+        if (!sessionManager.isAdmin()) {
+            Log.w(TAG, "Non-admin access attempt to AdminDashboardActivity blocked");
+            SecurityAuditLogger.log(this, "UNAUTHORIZED_ADMIN_ACCESS", "Non-admin user blocked from AdminDashboard");
+            Toast.makeText(this, "Admin access required", Toast.LENGTH_SHORT).show();
+            Intent intent = new Intent(this, ModernLauncherActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
+            return false;
+        }
+        return true;
     }
     
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         try {
             getMenuInflater().inflate(R.menu.menu_admin_dashboard, menu);
-            // Add logout menu item
-            menu.add(Menu.NONE, R.id.action_logout, Menu.NONE, R.string.action_logout)
-                .setIcon(android.R.drawable.ic_lock_power_off)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
             return true;
         } catch (Exception e) {
             Log.e(TAG, "Error creating menu", e);
@@ -207,7 +286,8 @@ public class AdminDashboardActivity extends AppCompatActivity {
     private void initializeManagers() {
         try {
             wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-            bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
+            BluetoothManager bluetoothManager = (BluetoothManager) getSystemService(Context.BLUETOOTH_SERVICE);
+            bluetoothAdapter = bluetoothManager != null ? bluetoothManager.getAdapter() : null;
             devicePolicyManager = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
             adminComponentName = new ComponentName(this, BrahmastraDeviceAdminReceiver.class);
         } catch (Exception e) {
@@ -229,14 +309,21 @@ public class AdminDashboardActivity extends AppCompatActivity {
             buttonEnableAdmin = findViewById(R.id.buttonEnableAdmin);
             buttonSetupPermissions = findViewById(R.id.buttonSetupPermissions);
             buttonWhitelistApps = findViewById(R.id.buttonWhitelistApps);
+            buttonWallpaperStyle = findViewById(R.id.buttonWallpaperStyle);
             buttonChangeAdminPassword = findViewById(R.id.buttonChangeAdminPassword);
             buttonViewAuditLog = findViewById(R.id.buttonViewAuditLog);
+            buttonExitKioskMode = findViewById(R.id.buttonExitKioskMode);
             buttonExitAdmin = findViewById(R.id.buttonExitAdmin);
+            cardKioskStatusWarning = findViewById(R.id.cardKioskStatusWarning);
+            textKioskStatusWarning = findViewById(R.id.textKioskStatusWarning);
+            buttonFixKioskStatus = findViewById(R.id.buttonFixKioskStatus);
+            if (buttonFixKioskStatus != null) {
+                buttonFixKioskStatus.setOnClickListener(v ->
+                        new com.example.brahmastra.managers.PermissionManager(this)
+                                .showGuidedPermissionWizard(this));
+            }
 
             // Launcher UI
-            radioGroupLauncher = findViewById(R.id.radioGroupLauncher);
-            radioMainLauncher = findViewById(R.id.radioMainLauncher);
-            radioModernLauncher = findViewById(R.id.radioModernLauncher);
             buttonApplyLauncher = findViewById(R.id.buttonApplyLauncher);
         } catch (Exception e) {
             Log.e(TAG, "Error initializing views", e);
@@ -247,75 +334,22 @@ public class AdminDashboardActivity extends AppCompatActivity {
         try {
             if (switchWifi != null) {
                 switchWifi.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                    getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE)
-                            .edit()
-                            .putBoolean(AppConfig.KEY_ALLOW_USER_WIFI, isChecked)
-                            .apply();
-                    BrahmastraDeviceAdminReceiver.setWifiRestricted(this, !isChecked);
-                    if (wifiManager != null) {
-                        wifiManager.setWifiEnabled(isChecked);
-                        Toast.makeText(this, "Wi-Fi " + (isChecked ? "enabled (Admin granted)" : "disabled & locked"), Toast.LENGTH_SHORT).show();
-                    }
+                    if (isUpdatingUi) return;
+                    applyWifiToggle(isChecked);
                 });
             }
-            
+
             if (switchBluetooth != null) {
                 switchBluetooth.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                    if (bluetoothAdapter != null) {
-                        try {
-                            if (isChecked) {
-                                // Check for Bluetooth permissions based on Android version
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    // For Android 12+ (API 31+), we need explicit BLUETOOTH_CONNECT permission
-                                    if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == 
-                                            android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                        bluetoothAdapter.enable();
-                                    } else {
-                                        Toast.makeText(this, "Bluetooth permission not granted", Toast.LENGTH_SHORT).show();
-                                        // Reset the switch state since we couldn't perform the action
-                                        buttonView.setChecked(false);
-                                        return;
-                                    }
-                                } else {
-                                    // For Android 11 and below
-                                    bluetoothAdapter.enable();
-                                }
-                            } else {
-                                // Same permission check for disabling
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    if (checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == 
-                                            android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                        bluetoothAdapter.disable();
-                                    } else {
-                                        Toast.makeText(this, "Bluetooth permission not granted", Toast.LENGTH_SHORT).show();
-                                        // Reset the switch state since we couldn't perform the action
-                                        buttonView.setChecked(true);
-                                        return;
-                                    }
-                                } else {
-                                    bluetoothAdapter.disable();
-                                }
-                            }
-                            getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE)
-                                    .edit()
-                                    .putBoolean(AppConfig.KEY_ALLOW_USER_BLUETOOTH, isChecked)
-                                    .apply();
-                            BrahmastraDeviceAdminReceiver.setBluetoothRestricted(this, !isChecked);
-                            Toast.makeText(this, "Bluetooth " + (isChecked ? "enabled (Admin granted)" : "disabled & locked"), Toast.LENGTH_SHORT).show();
-                        } catch (SecurityException e) {
-                            Log.e(TAG, "Permission denied for Bluetooth operation", e);
-                            Toast.makeText(this, "Permission denied: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                            // Reset the switch to its previous state
-                            buttonView.setChecked(!isChecked);
-                        }
-                    }
+                    if (isUpdatingUi) return;
+                    applyBluetoothToggle(isChecked);
                 });
             }
             
             if (buttonEnableAdmin != null) {
                 buttonEnableAdmin.setOnClickListener(v -> {
                     // ✅ Fix #5: Check if already device owner
-                    if (devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
+                    if (devicePolicyManager != null && devicePolicyManager.isDeviceOwnerApp(getPackageName())) {
                         Log.i(TAG, "Already device-owner – skipping admin dialog");
                         Toast.makeText(this, "Already device owner - admin access granted", Toast.LENGTH_SHORT).show();
                         return;
@@ -346,6 +380,11 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 });
             }
 
+            if (buttonWallpaperStyle != null) {
+                buttonWallpaperStyle.setOnClickListener(v ->
+                        startActivity(new Intent(this, WallpaperStyleActivity.class)));
+            }
+
             if (buttonChangeAdminPassword != null) {
                 buttonChangeAdminPassword.setOnClickListener(v -> showChangeAdminPasswordDialog());
             }
@@ -358,6 +397,11 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 buttonExitAdmin.setOnClickListener(v -> logout());
             }
 
+            if (buttonExitKioskMode != null) {
+                buttonExitKioskMode.setOnClickListener(v ->
+                        promptPasswordForKioskExit(this::performExitKioskMode));
+            }
+
             if (buttonApplyLauncher != null) {
                 buttonApplyLauncher.setOnClickListener(v -> applyLauncherSelection());
             }
@@ -368,16 +412,114 @@ public class AdminDashboardActivity extends AppCompatActivity {
         }
     }
     
-    private void updateSwitchStates() {
+    private void applyWifiToggle(boolean allow) {
+        SystemControlManager.RadioApplyResult result = SystemControlManager.applyWifiPolicy(this, allow);
+        ensureNetworkMonitorServiceRunning();
+        if (result == SystemControlManager.RadioApplyResult.APPLIED) {
+            Toast.makeText(this, "Wi-Fi " + (allow ? "enabled (Admin granted)" : "disabled & locked"), Toast.LENGTH_SHORT).show();
+        } else {
+            offerWifiManualActionDialog(allow);
+        }
+    }
+
+    private void applyBluetoothToggle(boolean allow) {
+        SystemControlManager.RadioApplyResult result = SystemControlManager.applyBluetoothPolicy(this, allow);
+        ensureNetworkMonitorServiceRunning();
+        switch (result) {
+            case APPLIED:
+                Toast.makeText(this, "Bluetooth " + (allow ? "enabled (Admin granted)" : "disabled & locked"), Toast.LENGTH_SHORT).show();
+                break;
+            case MISSING_PERMISSION:
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    pendingBluetoothPolicyState = allow;
+                    bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT);
+                } else {
+                    offerBluetoothManualActionDialog(allow);
+                }
+                break;
+            case UNSUPPORTED:
+                Toast.makeText(this, "Bluetooth adapter not available", Toast.LENGTH_SHORT).show();
+                updateSwitchStates();
+                break;
+            case NEEDS_USER_ACTION:
+            case BLOCKED_BY_RESTRICTION:
+            default:
+                offerBluetoothManualActionDialog(allow);
+                break;
+        }
+    }
+
+    private void offerWifiManualActionDialog(boolean allow) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(allow ? "Enable Wi-Fi" : "Disable Wi-Fi")
+                .setMessage("Wi-Fi policy saved (" + (allow ? "Allowed" : "Blocked")
+                        + "). On non-Device-Owner Android 10+ devices, tap Open Wi-Fi Panel to toggle Wi-Fi.")
+                .setPositiveButton("Open Wi-Fi Panel", (dialog, which) -> {
+                    try {
+                        Intent intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                                ? new Intent(Settings.Panel.ACTION_WIFI)
+                                : new Intent(Settings.ACTION_WIFI_SETTINGS);
+                        if (intent.resolveActivity(getPackageManager()) == null) {
+                            intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
+                        }
+                        radioSettingsFallbackLauncher.launch(intent);
+                    } catch (Exception e) {
+                        Log.w(TAG, "Unable to open Wi-Fi panel", e);
+                        Toast.makeText(this, "Unable to open Wi-Fi settings", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void offerBluetoothManualActionDialog(boolean allow) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(allow ? "Enable Bluetooth" : "Disable Bluetooth")
+                .setMessage("Bluetooth policy saved (" + (allow ? "Allowed" : "Blocked")
+                        + "). On non-Device-Owner Android 13+ devices, tap Open Bluetooth to toggle Bluetooth.")
+                .setPositiveButton("Open Bluetooth", (dialog, which) -> {
+                    try {
+                        Intent intent = allow
+                                ? new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                                : new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                        if (intent.resolveActivity(getPackageManager()) == null) {
+                            intent = new Intent(Settings.ACTION_BLUETOOTH_SETTINGS);
+                        }
+                        radioSettingsFallbackLauncher.launch(intent);
+                    } catch (Exception e) {
+                        Log.w(TAG, "Unable to open Bluetooth settings", e);
+                        Toast.makeText(this, "Unable to open Bluetooth settings", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private void ensureNetworkMonitorServiceRunning() {
         try {
-            if (wifiManager != null && switchWifi != null) {
-                switchWifi.setChecked(wifiManager.isWifiEnabled());
+            Intent serviceIntent = new Intent(this, NetworkMonitorService.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
             }
-            
-            if (bluetoothAdapter != null && switchBluetooth != null) {
-                switchBluetooth.setChecked(bluetoothAdapter.isEnabled());
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to start NetworkMonitorService: " + e.getMessage());
+        }
+    }
+
+    private void updateSwitchStates() {
+        boolean previousUpdatingState = isUpdatingUi;
+        isUpdatingUi = true;
+        try {
+            if (switchWifi != null) {
+                switchWifi.setChecked(SystemControlManager.isWifiAllowed(this));
             }
-            
+
+            if (switchBluetooth != null) {
+                switchBluetooth.setChecked(SystemControlManager.isBluetoothAllowed(this));
+            }
+
             if (devicePolicyManager != null && adminComponentName != null && buttonEnableAdmin != null) {
                 boolean isAdminActive = devicePolicyManager.isAdminActive(adminComponentName);
                 buttonEnableAdmin.setText(isAdminActive ? R.string.device_admin_disable : R.string.device_admin_enable);
@@ -385,6 +527,8 @@ public class AdminDashboardActivity extends AppCompatActivity {
             updateLockProtectorUI();
         } catch (Exception e) {
             Log.e(TAG, "Error updating switch states", e);
+        } finally {
+            isUpdatingUi = previousUpdatingState;
         }
     }
     
@@ -393,79 +537,13 @@ public class AdminDashboardActivity extends AppCompatActivity {
         // to set new credentials that would be securely stored
     }
 
-    private void initLauncherUIState() {
-        try {
-            String current = detectCurrentLauncherVariant();
-            if ("modern".equals(current)) {
-                if (radioModernLauncher != null) radioModernLauncher.setChecked(true);
-            } else {
-                if (radioMainLauncher != null) radioMainLauncher.setChecked(true);
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error initializing launcher UI state", e);
-        }
-    }
-
-    private String detectCurrentLauncherVariant() {
-        try {
-            // Determine which of our activities is currently enabled as HOME
-            ComponentName classic = new ComponentName(this, MainActivity.class);
-            ComponentName modern = new ComponentName(this, ModernLauncherActivity.class);
-            int classicState = getPackageManager().getComponentEnabledSetting(classic);
-            int modernState = getPackageManager().getComponentEnabledSetting(modern);
-
-            // Default state for components not explicitly set is COMPONENT_ENABLED_STATE_DEFAULT
-            // Both have HOME intent filters; pick the one enabled, or fallback by resolving HOME intent
-            if (modernState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED &&
-                classicState != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                return "modern";
-            }
-            if (classicState == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED &&
-                modernState != android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
-                return "classic";
-            }
-
-            // Resolve current HOME to check which is used
-            Intent homeIntent = new Intent(Intent.ACTION_MAIN);
-            homeIntent.addCategory(Intent.CATEGORY_HOME);
-            homeIntent.addCategory(Intent.CATEGORY_DEFAULT);
-            android.content.pm.ResolveInfo info = getPackageManager().resolveActivity(homeIntent, 0);
-            if (info != null && info.activityInfo != null) {
-                String name = info.activityInfo.name;
-                if (name != null && name.endsWith("ModernLauncherActivity")) return "modern";
-                if (name != null && name.endsWith("MainActivity")) return "classic";
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "Error detecting current launcher", e);
-        }
-        // Fallback to preference
-        SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-        return prefs.getString(KEY_LAUNCHER_SELECTION, "modern");
-    }
-
     private void applyLauncherSelection() {
         try {
-            boolean chooseModern = radioModernLauncher != null && radioModernLauncher.isChecked();
-            String selection = chooseModern ? "modern" : "classic";
-
-            SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-            prefs.edit().putString(KEY_LAUNCHER_SELECTION, selection).apply();
-
-            ComponentName classic = new ComponentName(this, MainActivity.class);
             ComponentName modern = new ComponentName(this, ModernLauncherActivity.class);
-
-            // Enable chosen, disable the other
-            if (chooseModern) {
-                setComponentEnabled(modern, true);
-                setComponentEnabled(classic, false);
-            } else {
-                setComponentEnabled(classic, true);
-                setComponentEnabled(modern, false);
-            }
+            setComponentEnabled(modern, true);
 
             Toast.makeText(this, R.string.launcher_updated_message, Toast.LENGTH_SHORT).show();
 
-            // Optionally trigger HOME to apply immediately
             Intent homeIntent = new Intent(Intent.ACTION_MAIN);
             homeIntent.addCategory(Intent.CATEGORY_HOME);
             homeIntent.addCategory(Intent.CATEGORY_DEFAULT);
@@ -473,8 +551,36 @@ public class AdminDashboardActivity extends AppCompatActivity {
             startActivity(homeIntent);
 
         } catch (Exception e) {
-            Log.e(TAG, "Error applying launcher selection", e);
+            Log.e(TAG, "Error setting default launcher", e);
             Toast.makeText(this, getString(R.string.launcher_update_failed) + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void performExitKioskMode() {
+        try {
+            try {
+                stopLockTask();
+            } catch (Exception e) {
+                Log.w(TAG, "stopLockTask failed or not in LockTask mode: " + e.getMessage());
+            }
+
+            BrahmastraDeviceAdminReceiver.removeKioskPolicies(this);
+            KioskPersistenceService.stopService(this);
+            OverlayService.stopOverlayService(this);
+            SecurityAuditLogger.log(this, "KIOSK_EXITED_BY_ADMIN", "Admin exited kiosk mode");
+            clearLoginState();
+            Toast.makeText(this, "Kiosk mode disabled. You can now switch launchers.", Toast.LENGTH_LONG).show();
+
+            try {
+                Intent homeSettings = new Intent(Settings.ACTION_HOME_SETTINGS);
+                startActivity(homeSettings);
+            } catch (Exception e) {
+                Log.w(TAG, "Could not open home settings: " + e.getMessage());
+            }
+            finish();
+        } catch (Exception e) {
+            Log.e(TAG, "Error exiting kiosk mode", e);
+            Toast.makeText(this, "Error exiting kiosk mode: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -495,20 +601,8 @@ public class AdminDashboardActivity extends AppCompatActivity {
     
     private void clearLoginState() {
         try {
-            if (sessionManager != null) {
-                sessionManager.clearSession();
-                Log.d(TAG, "Login session cleared via SessionManager");
-            } else {
-                // Fallback to direct SharedPreferences if SessionManager is not available
-                SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
-                if (prefs != null) {
-                    SharedPreferences.Editor editor = prefs.edit();
-                    editor.putBoolean(KEY_IS_LOGGED_IN, false);
-                    editor.putBoolean(KEY_IS_ADMIN, false);
-                    editor.apply();
-                    Log.d(TAG, "Login state cleared via SharedPreferences fallback");
-                }
-            }
+            SessionManager.getInstance(this).clearSession();
+            Log.d(TAG, "Login session cleared via SessionManager");
         } catch (Exception e) {
             Log.e(TAG, "Error clearing login state", e);
         }
@@ -628,22 +722,17 @@ public class AdminDashboardActivity extends AppCompatActivity {
      */
     private void initializeDefaultWhitelist() {
         try {
-            SharedPreferences prefs = getSharedPreferences(PREF_NAME, MODE_PRIVATE);
+            SharedPreferences prefs = getSharedPreferences(AppConfig.PREF_NAME, MODE_PRIVATE);
             boolean whitelistInitialized = prefs.getBoolean("whitelist_initialized", false);
-            
-            if (!whitelistInitialized) {
-                // Add default legacy apps to whitelist on first run
-                Set<String> defaultWhitelist = new HashSet<>();
-                defaultWhitelist.add("com.fighterchecks");
-                defaultWhitelist.add("com.loomswire");
-                defaultWhitelist.add("com.su30");
-                
+
+            if (!whitelistInitialized && !prefs.contains(AppConfig.KEY_WHITELISTED_APPS)) {
+                Set<String> defaultWhitelist = new HashSet<>(Arrays.asList(AppConfig.ALLOWED_PACKAGES));
                 SharedPreferences.Editor editor = prefs.edit();
-                editor.putStringSet(WhitelistAppsActivity.getWhitelistKey(), defaultWhitelist);
+                editor.putStringSet(AppConfig.KEY_WHITELISTED_APPS, defaultWhitelist);
                 editor.putBoolean("whitelist_initialized", true);
                 editor.apply();
-                
-                Log.d(TAG, "Initialized default whitelist with legacy apps");
+
+                Log.d(TAG, "Initialized default whitelist from AppConfig.ALLOWED_PACKAGES");
             }
         } catch (Exception e) {
             Log.e(TAG, "Error initializing default whitelist", e);
@@ -654,29 +743,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
      * Check and request QUERY_ALL_PACKAGES permission for Android 11+
      */
     private boolean checkAndRequestQueryAllPackagesPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // For Android 11+, we need QUERY_ALL_PACKAGES permission
-            if (checkSelfPermission(android.Manifest.permission.QUERY_ALL_PACKAGES) != PackageManager.PERMISSION_GRANTED) {
-                // Show explanation dialog
-                new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.package_query_permission_title)
-                    .setMessage(R.string.package_query_permission_message)
-                    .setPositiveButton(R.string.open_settings, (dialog, which) -> {
-                        try {
-                            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                            Uri uri = Uri.fromParts("package", getPackageName(), null);
-                            intent.setData(uri);
-                            startActivityForResult(intent, REQUEST_CODE_QUERY_ALL_PACKAGES);
-                        } catch (Exception e) {
-                            Log.e(TAG, "Error opening app settings", e);
-                            Toast.makeText(this, "Unable to open settings", Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .setNegativeButton(R.string.btn_cancel, null)
-                    .show();
-                return false;
-            }
-        }
+        // QUERY_ALL_PACKAGES is a manifest-declared permission, not a runtime/settings toggle.
         return true;
     }
     
@@ -730,6 +797,10 @@ public class AdminDashboardActivity extends AppCompatActivity {
             switchShowAllApps.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 if (isUpdatingUi) return;
                 prefs.edit().putBoolean(AppConfig.KEY_SHOW_ALL_APPS, isChecked).apply();
+                BrahmastraDeviceAdminReceiver.syncLockTaskPackages(this);
+                Intent refreshIntent = new Intent(AppConfig.ACTION_REFRESH_APP_LIST);
+                refreshIntent.setPackage(getPackageName());
+                sendBroadcast(refreshIntent);
                 Toast.makeText(this,
                         isChecked ? "Launcher will show ALL installed apps" : "Launcher will show only selected apps",
                         Toast.LENGTH_SHORT).show();
@@ -806,8 +877,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
                 .setPositiveButton("Update", (dialog, which) -> {
                     String currentPwd = currentInput.getText() != null ? currentInput.getText().toString().trim() : "";
                     String newPwd = newInput.getText() != null ? newInput.getText().toString().trim() : "";
-                    if (!com.example.brahmastra.utils.SecureCredentialManager.verifyAdminPassword(this, currentPwd)) {
-                        Toast.makeText(this, "Current password is incorrect", Toast.LENGTH_SHORT).show();
+                    if (!verifyAdminPasswordWithLockout(currentPwd)) {
                         return;
                     }
                     if (newPwd.length() < 4) {

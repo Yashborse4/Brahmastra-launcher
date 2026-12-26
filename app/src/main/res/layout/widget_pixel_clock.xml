@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/pixelClockRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingVertical="6dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- Variant 1: Stacked Expressive Digital Clock -->
+    <LinearLayout
+        android:id="@+id/clockStackedContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:gravity="center_horizontal"
+        android:paddingVertical="6dp">
+
+        <TextView
+            android:id="@+id/clockStackedHour"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="57sp"
+            android:lineSpacingMultiplier="0.88"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.02"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#FFFFFF"
+            android:shadowColor="#80000000"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="6"
+            tools:text="09" />
+
+        <TextView
+            android:id="@+id/clockStackedMinute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-6dp"
+            android:textSize="57sp"
+            android:lineSpacingMultiplier="0.88"
+            android:includeFontPadding="false"
+            android:letterSpacing="-0.02"
+            android:fontFamily="sans-serif"
+            android:textColor="#F2FFFFFF"
+            android:shadowColor="#80000000"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="6"
+            tools:text="42" />
+
+        <TextView
+            android:id="@+id/clockStackedDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="13sp"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="#E6FFFFFF"
+            android:shadowColor="#80000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            tools:text="Friday, December 18" />
+
+    </LinearLayout>
+
+    <!-- Variant 2: Minimal Pill Digital Clock -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/clockCompactContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        app:cardCornerRadius="24dp"
+        app:cardElevation="0dp"
+        app:cardBackgroundColor="?attr/colorSurfaceContainer"
+        app:strokeWidth="1dp"
+        app:strokeColor="?attr/colorOutlineVariant">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingVertical="14dp">
+
+            <TextView
+                android:id="@+id/clockCompactTime"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="40sp"
+                android:letterSpacing="-0.01"
+                android:includeFontPadding="false"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="?attr/colorOnSurface"
+                tools:text="09:42" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="end">
+
+                <TextView
+                    android:id="@+id/clockCompactDay"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="14sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textColor="?attr/colorPrimary"
+                    tools:text="FRIDAY" />
+
+                <TextView
+                    android:id="@+id/clockCompactDate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    tools:text="Dec 18" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Variant 3: Scalloped Material You Analog Clock -->
+    <FrameLayout
+        android:id="@+id/clockAnalogContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:padding="4dp"
+        android:visibility="gone" />
+
+</FrameLayout>

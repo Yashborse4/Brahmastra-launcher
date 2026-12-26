@@ -2,27 +2,28 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    style="@style/Widget.Brahmastra.Card.Low"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp"
-    app:cardCornerRadius="8dp"
-    app:cardElevation="2dp"
-    app:cardUseCompatPadding="true">
+    android:layout_marginVertical="4dp"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <ImageView
             android:id="@+id/imageViewIcon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="16dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="14dp"
             android:contentDescription="@string/app_icon_description"
-            android:scaleType="fitCenter"
+            android:scaleType="centerCrop"
             tools:src="@mipmap/ic_launcher" />
 
         <LinearLayout
@@ -35,34 +36,31 @@
                 android:id="@+id/textViewAppName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/primary_text"
-                android:textSize="16sp"
-                android:textStyle="bold"
+                android:textAppearance="@style/TextAppearance.Brahmastra.TitleMedium"
+                android:textColor="?attr/colorOnSurface"
                 tools:text="Sample App Name" />
 
             <TextView
                 android:id="@+id/textViewPackageName"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/secondary_text"
-                android:textSize="12sp"
+                android:textAppearance="@style/TextAppearance.Brahmastra.BodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
                 tools:text="com.example.sampleapp" />
-
         </LinearLayout>
 
-        <com.google.android.material.switchmaterial.SwitchMaterial
+        <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/switchWhitelist"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:minHeight="48dp"
-            android:minWidth="48dp" />
-
+            android:layout_marginStart="12dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

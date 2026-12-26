@@ -1,37 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:layout_width="0dp"
+    android:layout_width="72dp"
     android:layout_height="match_parent"
-    android:layout_weight="1"
-    android:gravity="center"
-    android:background="@drawable/dock_app_ripple"
+    android:background="?attr/selectableItemBackgroundBorderless"
     android:focusable="true"
     android:clickable="true">
 
-    <!-- App Icon Container -->
-    <androidx.cardview.widget.CardView
+    <!-- Shaped Dock App Icon Container (clipped via IconShapeHelper) -->
+    <FrameLayout
         android:id="@+id/dockIconContainer"
-        android:layout_width="@dimen/dock_app_icon_size"
-        android:layout_height="@dimen/dock_app_icon_size"
-        android:layout_gravity="center"
-        app:cardCornerRadius="@dimen/corner_radius_large"
-        app:cardElevation="@dimen/elevation_3"
-        app:cardBackgroundColor="@color/launcher_card_surface_variant">
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:layout_gravity="center">
 
         <ImageView
             android:id="@+id/dockAppIcon"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:padding="@dimen/spacing_sm"
-            android:scaleType="centerInside"
-            android:contentDescription="App icon"
-            tools:src="@drawable/ic_launcher_foreground" />
+            android:scaleType="fitCenter"
+            android:contentDescription="Dock app icon"
+            tools:src="@drawable/ic_default_app" />
 
-    </androidx.cardview.widget.CardView>
+    </FrameLayout>
 
-    <!-- Badge for notifications (optional) -->
+    <!-- Optional Badge -->
     <TextView
         android:id="@+id/badgeCount"
         android:layout_width="20dp"
@@ -42,10 +35,9 @@
         android:background="@drawable/badge_background"
         android:gravity="center"
         android:textSize="10sp"
-        android:textColor="@color/onError"
+        android:textColor="?attr/colorOnError"
         android:fontFamily="sans-serif-medium"
         android:visibility="gone"
-        tools:text="5"
-        tools:visibility="visible" />
+        tools:text="5" />
 
 </FrameLayout>

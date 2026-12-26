@@ -2,190 +2,225 @@
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/loginRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/black"
+    android:background="?attr/colorSurface"
     tools:context=".LoginActivity">
 
-    <TextView
-        android:id="@+id/textViewTitle"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/login_title"
-        android:textSize="@dimen/text_size_headline"
-        android:textStyle="bold"
-        android:textColor="@color/primary_text"
-        android:letterSpacing="0.1"
-        android:elevation="4dp"
-        android:shadowColor="#80474343"
-        android:shadowDx="2"
-        android:shadowDy="2"
-        android:shadowRadius="4"
-        android:translationZ="5dp"
-        app:layout_constraintBottom_toTopOf="@+id/cardView"
+    <!-- Subtle radial tonal accent behind logo -->
+    <View
+        android:id="@+id/glowEffect"
+        android:layout_width="320dp"
+        android:layout_height="320dp"
+        android:alpha="0.12"
+        android:background="@drawable/bg_avatar_circle"
+        android:backgroundTint="?attr/colorPrimaryContainer"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_chainStyle="packed"
-        app:layout_constraintVertical_bias="0.4" />
+        android:layout_marginTop="-60dp" />
 
-    <ImageView
-        android:id="@+id/imageViewLogo"
-        android:layout_width="@dimen/login_logo_size"
-        android:layout_height="@dimen/login_logo_size"
-        android:layout_marginBottom="16dp"
-        android:contentDescription="@string/app_name"
-        android:elevation="8dp"
-        android:src="@drawable/ic_app_logo"
-        android:translationZ="6dp"
-        app:layout_constraintBottom_toTopOf="@+id/textViewTitle"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.498"
-        app:layout_constraintStart_toStartOf="parent"
-        app:tint="@color/primary" />
-
-    <View
-        android:id="@+id/glowEffect"
+    <ScrollView
+        android:id="@+id/loginScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.6"
-        android:background="@drawable/futuristic_gradient"
-        app:layout_constraintBottom_toBottomOf="@+id/imageViewLogo"
-        app:layout_constraintEnd_toEndOf="@+id/imageViewLogo"
-        app:layout_constraintHeight_percent="1.5"
-        app:layout_constraintHorizontal_bias="0.498"
-        app:layout_constraintStart_toStartOf="@+id/imageViewLogo"
-        app:layout_constraintTop_toTopOf="@+id/imageViewLogo"
-        app:layout_constraintVertical_bias="0.487"
-        app:layout_constraintWidth_percent="1.5" />
-
-    <com.google.android.material.card.MaterialCardView
-        android:id="@+id/cardView"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/spacing_xlarge"
-        app:cardBackgroundColor="@color/glass_surface"
-        app:cardCornerRadius="@dimen/corner_radius_extra_large"
-        app:cardElevation="@dimen/elevation_8"
-        app:strokeColor="@color/glass_border"
-        app:strokeWidth="1dp"
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/textViewTitle"
-        app:layout_constraintWidth_percent="@dimen/login_card_width_percent"
-        app:layout_constraintWidth_max="@dimen/login_card_max_width">
+        app:layout_constraintTop_toTopOf="parent">
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="@dimen/spacing_large">
+            android:paddingHorizontal="24dp"
+            android:paddingVertical="32dp">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/logoBadgeCard"
+                android:layout_width="@dimen/login_logo_size"
+                android:layout_height="@dimen/login_logo_size"
+                app:cardBackgroundColor="?attr/colorPrimaryContainer"
+                app:cardCornerRadius="24dp"
+                app:cardElevation="0dp"
+                app:layout_constraintBottom_toTopOf="@+id/textViewTitle"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintVertical_bias="0.45"
+                app:layout_constraintVertical_chainStyle="packed"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:id="@+id/imageViewLogo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/app_name"
+                    android:padding="16dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_launcher_logo" />
+            </com.google.android.material.card.MaterialCardView>
 
             <TextView
+                android:id="@+id/textViewTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/login_welcome"
-                android:textColor="@color/primary"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginBottom="@dimen/spacing_medium" />
-
-            <com.google.android.material.textfield.TextInputLayout
-
-                android:id="@+id/usernameLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium"
-                app:errorEnabled="true"
-                app:startIconDrawable="@android:drawable/ic_menu_myplaces"
-                app:startIconTint="@color/primary"
-                app:hintTextColor="@color/primary"
-                app:boxStrokeColor="@color/primary"
-                android:textColorHint="@color/secondary_text"
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
-                app:hintAnimationEnabled="true"
-                app:expandedHintEnabled="true">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/editTextUsername"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/hint_pb_number"
-                    android:inputType="number"
-                    android:textSize="@dimen/text_size_medium"
-                    android:textColor="@color/primary_text" />
-
-                    
-            </com.google.android.material.textfield.TextInputLayout>
-
-
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/passwordLayout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="@dimen/spacing_medium"
-                app:passwordToggleEnabled="true"
-                app:passwordToggleTint="@color/primary"
-                app:errorEnabled="true"
-                app:startIconDrawable="@android:drawable/ic_lock_lock"
-                app:startIconTint="@color/primary"
-                app:hintTextColor="@color/primary"
-                app:boxStrokeColor="@color/primary"
-                android:textColorHint="@color/secondary_text"
-                style="@style/TextInputStyle">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/editTextPassword"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="@string/hint_password"
-                    android:inputType="textPassword"
-                    android:textSize="@dimen/text_size_medium"
-                    android:textColor="@color/primary_text" />
-            </com.google.android.material.textfield.TextInputLayout>
+                android:layout_marginTop="16dp"
+                android:text="@string/login_title"
+                android:textAppearance="@style/TextAppearance.Brahmastra.HeadlineLarge"
+                android:textColor="?attr/colorOnSurface"
+                app:layout_constraintBottom_toTopOf="@+id/textLoginSubtitleBadge"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/logoBadgeCard" />
 
             <TextView
-                android:id="@+id/textViewError"
-                android:layout_width="match_parent"
+                android:id="@+id/textLoginSubtitleBadge"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/error"
-                android:textAlignment="center"
-                android:textSize="@dimen/text_size_small"
-                android:visibility="gone"
-                tools:text="@string/login_error"
-                tools:visibility="visible" />
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_tonal_chip"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:text="@string/login_kiosk_badge"
+                android:textAppearance="@style/TextAppearance.Brahmastra.LabelMedium"
+                android:textColor="?attr/colorOnSecondaryContainer"
+                app:layout_constraintBottom_toTopOf="@+id/cardView"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/textViewTitle" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/buttonLogin"
-                android:layout_width="match_parent"
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardView"
+                style="@style/Widget.Brahmastra.Card.Outlined"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/spacing_medium"
-                android:elevation="2dp"
-                android:letterSpacing="0.05"
-                android:minHeight="@dimen/button_height"
-                android:text="@string/btn_login"
-                android:textColor="@color/onPrimaryContainer"
-                android:textSize="@dimen/text_size_medium"
-                app:backgroundTint="@color/black"
-                app:cornerRadius="@dimen/button_corner_radius"
-                app:rippleColor="#33FFFFFF" />
+                android:layout_marginTop="24dp"
+                app:cardCornerRadius="28dp"
+                app:layout_constraintBottom_toTopOf="@+id/textLoginFooter"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/textLoginSubtitleBadge"
+                app:layout_constraintWidth_max="420dp">
 
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="24dp"
+                    android:paddingVertical="26dp">
 
-    <ProgressBar
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/login_welcome"
+                        android:textAppearance="@style/TextAppearance.Brahmastra.TitleLarge"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="20dp"
+                        android:text="Enter your authorized User or Admin credentials"
+                        android:textAppearance="@style/TextAppearance.Brahmastra.BodyMedium"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/usernameLayout"
+                        style="@style/Widget.Brahmastra.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        app:errorEnabled="true"
+                        app:expandedHintEnabled="true"
+                        app:hintAnimationEnabled="true"
+                        app:startIconDrawable="@drawable/ic_person_24">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/editTextUsername"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/hint_pb_number"
+                            android:imeOptions="actionNext"
+                            android:inputType="number"
+                            android:maxLines="1"
+                            android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/passwordLayout"
+                        style="@style/Widget.Brahmastra.TextInputLayout"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        app:endIconMode="password_toggle"
+                        app:errorEnabled="true"
+                        app:startIconDrawable="@drawable/ic_lock_24">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/editTextPassword"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="@string/hint_password"
+                            android:imeOptions="actionDone"
+                            android:inputType="textPassword"
+                            android:maxLines="1"
+                            android:textAppearance="@style/TextAppearance.Brahmastra.BodyLarge" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <TextView
+                        android:id="@+id/textViewError"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:textAlignment="center"
+                        android:textAppearance="@style/TextAppearance.Brahmastra.BodyMedium"
+                        android:textColor="?attr/colorError"
+                        android:visibility="gone"
+                        tools:text="@string/login_error"
+                        tools:visibility="visible" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonLogin"
+                        style="@style/Widget.Brahmastra.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="56dp"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/btn_login"
+                        app:cornerRadius="28dp" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:id="@+id/textLoginFooter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="Secured by Brahmastra Device Guard"
+                android:textAppearance="@style/TextAppearance.Brahmastra.LabelSmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/cardView" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </ScrollView>
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/progressBar"
-        style="?android:attr/progressBarStyle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:elevation="12dp"
+        android:indeterminate="true"
         android:visibility="gone"
-        android:elevation="10dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         tools:visibility="visible" />
 
-</androidx.constraintlayout.widget.ConstraintLayout> 
+</androidx.constraintlayout.widget.ConstraintLayout>
