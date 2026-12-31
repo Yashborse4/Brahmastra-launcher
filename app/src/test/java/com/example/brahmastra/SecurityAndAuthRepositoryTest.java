@@ -3,7 +3,13 @@ package com.example.brahmastra;
 import com.example.brahmastra.managers.MdmPolicySyncManager;
 import com.example.brahmastra.repositories.AuthRepository;
 import com.example.brahmastra.services.LockScreenProtectorService;
+import com.example.brahmastra.utils.SecureCredentialManager;
+import com.example.brahmastra.utils.HomeCanvasFolderHelper;
 import com.example.brahmastra.utils.SecurityAuditLogger;
+import com.example.brahmastra.utils.SessionManager;
+import com.example.brahmastra.utils.ShortcutManagerHelper;
+import com.example.brahmastra.widgets.AppWidgetHostManager;
+import com.example.brahmastra.widgets.WidgetRegistry;
 
 import org.junit.Test;
 
@@ -107,6 +113,92 @@ public class SecurityAndAuthRepositoryTest {
     @Test
     public void lockScreenProtectorService_isServiceEnabled_nullContextReturnsFalse() {
         assertFalse(LockScreenProtectorService.isServiceEnabled(null));
+    }
+
+    @Test
+    public void sessionManager_timeoutHelpersAreAccurate() {
+        assertEquals(30, SessionManager.getSessionTimeoutMinutes());
+        assertEquals(0.5, SessionManager.getSessionTimeoutHours(), 0.0001);
+        assertEquals(30L * 60L * 1000L, SessionManager.getSessionTimeoutMs());
+    }
+
+    @Test
+    public void secureCredentialManager_verifyStoredPassword_handlesFormatsAndGuards() {
+        // sha256("secret") = 2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b
+        String sha256Upper = "sha256:2BB80D537B1DA3E38BD30361AA855686BDE0EACD7162FEF6A25FE97BF527A25B";
+        assertTrue(SecureCredentialManager.verifyStoredPassword(sha256Upper, "secret"));
+        assertFalse(SecureCredentialManager.verifyStoredPassword(sha256Upper, "wrong"));
+
+        // Invalid PBKDF2 iteration counts must fail closed
+        assertFalse(SecureCredentialManager.verifyStoredPassword("$pbkdf2$0$YWJj$YWJj", "secret"));
+        assertFalse(SecureCredentialManager.verifyStoredPassword("$pbkdf2$-5$YWJj$YWJj", "secret"));
+        assertFalse(SecureCredentialManager.verifyStoredPassword("$pbkdf2$99999999$YWJj$YWJj", "secret"));
+
+        // Null inputs fail closed
+        assertFalse(SecureCredentialManager.verifyStoredPassword(null, "secret"));
+        assertFalse(SecureCredentialManager.verifyStoredPassword("secret", null));
+
+        // Legacy plaintext comparison
+        assertTrue(SecureCredentialManager.verifyStoredPassword("legacyPwd", "legacyPwd"));
+        assertFalse(SecureCredentialManager.verifyStoredPassword("legacyPwd", "other"));
+    }
+
+    @Test
+    public void shortcutManagerHelper_tokenRoundTripAndUnwrap() {
+        String pkg = "com.google.android.apps.nbu.paisa.user";
+        String id = "scan_qr";
+        String key = ShortcutManagerHelper.makeShortcutKey(pkg, id);
+
+        assertTrue(ShortcutManagerHelper.isShortcutKey(key));
+        assertFalse(ShortcutManagerHelper.isShortcutKey(pkg));
+        assertFalse(ShortcutManagerHelper.isShortcutKey("shortcut:"));
+        assertFalse(ShortcutManagerHelper.isShortcutKey("shortcut:/scan_qr"));
+        assertFalse(ShortcutManagerHelper.isShortcutKey(null));
+
+        assertEquals(pkg, ShortcutManagerHelper.parsePackageName(key));
+        assertEquals(id, ShortcutManagerHelper.parseShortcutId(key));
+        assertEquals(pkg, ShortcutManagerHelper.unwrapPackageName(key));
+        assertEquals(pkg, ShortcutManagerHelper.unwrapPackageName(pkg));
+        assertNull(ShortcutManagerHelper.unwrapPackageName(null));
+    }
+
+    @Test
+    public void appWidgetHostManager_externalIdParsingAndRowCost() {
+        String widgetId = AppWidgetHostManager.makeExternalWidgetId(42);
+        assertTrue(AppWidgetHostManager.isExternalWidgetId(widgetId));
+        assertFalse(AppWidgetHostManager.isExternalWidgetId(WidgetRegistry.WIDGET_M3_CLOCK));
+        assertFalse(AppWidgetHostManager.isExternalWidgetId(null));
+
+        assertEquals(42, AppWidgetHostManager.parseAppWidgetId(widgetId));
+        assertEquals(android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID,
+                AppWidgetHostManager.parseAppWidgetId("appwidget:notanumber"));
+        assertEquals(2, WidgetRegistry.getWidgetRowCost(widgetId));
+    }
+
+    @Test
+    public void homeCanvasFolderHelper_createEncodeDecodeRenameAndRemove() {
+        java.util.Map<String, HomeCanvasFolderHelper.FolderRecord> map = new java.util.LinkedHashMap<>();
+        String id = HomeCanvasFolderHelper.createFolderWithApps(map, "Payments", "com.gpay", "com.phonepe");
+        String key = HomeCanvasFolderHelper.makeFolderKey(id);
+
+        assertTrue(HomeCanvasFolderHelper.isFolderKey(key));
+        assertFalse(HomeCanvasFolderHelper.isFolderKey("com.gpay"));
+        assertEquals(id, HomeCanvasFolderHelper.parseFolderId(key));
+
+        assertTrue(HomeCanvasFolderHelper.addAppToFolder(map, id, "com.paytm"));
+        assertFalse(HomeCanvasFolderHelper.addAppToFolder(map, id, "com.paytm"));
+        assertTrue(HomeCanvasFolderHelper.renameFolder(map, id, "Finance"));
+
+        String encoded = HomeCanvasFolderHelper.encode(map);
+        java.util.Map<String, HomeCanvasFolderHelper.FolderRecord> decoded = HomeCanvasFolderHelper.decode(encoded);
+        assertEquals(1, decoded.size());
+        assertEquals("Finance", decoded.get(id).name);
+        assertEquals(3, decoded.get(id).packages.size());
+
+        HomeCanvasFolderHelper.removeAppFromAllFolders(decoded, "com.gpay");
+        HomeCanvasFolderHelper.removeAppFromAllFolders(decoded, "com.phonepe");
+        HomeCanvasFolderHelper.removeAppFromAllFolders(decoded, "com.paytm");
+        assertTrue(decoded.isEmpty());
     }
 
     @Test
