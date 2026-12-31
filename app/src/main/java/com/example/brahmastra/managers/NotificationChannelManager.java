@@ -11,7 +11,8 @@ import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 
-import com.example.brahmastra.LoginActivity;
+import com.example.brahmastra.BuildConfig;
+import com.example.brahmastra.utils.AuthNavigator;
 import com.example.brahmastra.ModernLauncherActivity;
 import com.example.brahmastra.R;
 import com.example.brahmastra.utils.SessionManager;
@@ -105,8 +106,7 @@ public class NotificationChannelManager {
      * Create persistent foreground service notification
      */
     public Notification createKioskServiceNotification() {
-        boolean isLoggedIn = SessionManager.getInstance(context).isLoggedIn();
-        Class<?> target = isLoggedIn ? ModernLauncherActivity.class : LoginActivity.class;
+        Class<?> target = AuthNavigator.getLoginOrLauncherClass(context);
         Intent mainIntent = new Intent(context, target);
         mainIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
@@ -259,7 +259,7 @@ public class NotificationChannelManager {
      * Check if OEM likely uses aggressive power management
      */
     public static boolean isAggressivePowerManagementOEM() {
-        String manufacturer = Build.MANUFACTURER.toLowerCase();
+        String manufacturer = Build.MANUFACTURER.toLowerCase(java.util.Locale.ROOT);
         return manufacturer.contains("xiaomi") || 
                manufacturer.contains("oppo") || 
                manufacturer.contains("realme") ||

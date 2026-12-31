@@ -11,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Locale;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -32,7 +34,10 @@ public final class SecureCredentialManager {
     private static final String PREF_SECURE = "BrahmastraSecurePrefs";
     private static final String KEY_ADMIN_HASH_ENC = "admin_hash_enc";
     private static final String KEY_ADMIN_SALT = "admin_salt";
-    private static final int PBKDF2_ITERATIONS = 12000;
+    private static final String KEY_ADMIN_ITERATIONS = "admin_iterations";
+    private static final int LEGACY_PBKDF2_ITERATIONS = 12000;
+    private static final int PBKDF2_ITERATIONS = 100000;
+    private static final int MAX_PBKDF2_ITERATIONS = 1_000_000;
     private static final int HASH_KEY_LENGTH = 256;
 
     private SecureCredentialManager() {
@@ -70,22 +75,31 @@ public final class SecureCredentialManager {
                 String[] parts = storedValue.split("\\$");
                 if (parts.length == 5) {
                     int iterations = Integer.parseInt(parts[2]);
+                    if (iterations <= 0 || iterations > MAX_PBKDF2_ITERATIONS) {
+                        return false;
+                    }
                     byte[] salt = Base64.decode(parts[3], Base64.NO_WRAP);
                     byte[] expected = Base64.decode(parts[4], Base64.NO_WRAP);
-                    PBEKeySpec spec = new PBEKeySpec(candidate.toCharArray(), salt, iterations, expected.length * 8);
-                    SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-                    byte[] actual = factory.generateSecret(spec).getEncoded();
-                    return MessageDigest.isEqual(expected, actual);
+                    if (salt.length == 0 || expected.length == 0) {
+                        return false;
+                    }
+                    char[] candidateChars = candidate.toCharArray();
+                    try {
+                        byte[] actual = pbkdf2(candidateChars, salt, iterations, expected.length * 8);
+                        return MessageDigest.isEqual(expected, actual);
+                    } finally {
+                        Arrays.fill(candidateChars, '\0');
+                    }
                 }
                 return false;
             }
             if (storedValue.startsWith("sha256:")) {
-                String expectedHex = storedValue.substring("sha256:".length()).trim().toLowerCase();
+                String expectedHex = storedValue.substring("sha256:".length()).trim().toLowerCase(Locale.ROOT);
                 MessageDigest md = MessageDigest.getInstance("SHA-256");
                 byte[] digest = md.digest(candidate.getBytes(StandardCharsets.UTF_8));
                 StringBuilder hex = new StringBuilder(digest.length * 2);
                 for (byte b : digest) {
-                    hex.append(String.format("%02x", b));
+                    hex.append(String.format(Locale.ROOT, "%02x", b));
                 }
                 return MessageDigest.isEqual(
                         expectedHex.getBytes(StandardCharsets.UTF_8),
@@ -106,19 +120,23 @@ public final class SecureCredentialManager {
         if (context == null || rawPassword == null || rawPassword.isEmpty()) {
             return;
         }
+        char[] passwordChars = rawPassword.toCharArray();
         try {
             byte[] salt = new byte[16];
             new SecureRandom().nextBytes(salt);
-            byte[] hash = pbkdf2(rawPassword.toCharArray(), salt);
+            byte[] hash = pbkdf2(passwordChars, salt, PBKDF2_ITERATIONS, HASH_KEY_LENGTH);
             String sealedHash = encryptWithKeystore(hash);
 
             context.getSharedPreferences(PREF_SECURE, Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_ADMIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
                     .putString(KEY_ADMIN_HASH_ENC, sealedHash)
+                    .putInt(KEY_ADMIN_ITERATIONS, PBKDF2_ITERATIONS)
                     .apply();
         } catch (Exception e) {
             Log.e(TAG, "Failed to store admin credential securely", e);
+        } finally {
+            Arrays.fill(passwordChars, '\0');
         }
     }
 
@@ -132,21 +150,37 @@ public final class SecureCredentialManager {
         if (saltB64 == null || sealedHash == null) {
             return false;
         }
+        int iterations = prefs.getInt(KEY_ADMIN_ITERATIONS, LEGACY_PBKDF2_ITERATIONS);
+        if (iterations <= 0 || iterations > MAX_PBKDF2_ITERATIONS) {
+            iterations = LEGACY_PBKDF2_ITERATIONS;
+        }
+        char[] candidateChars = candidate.toCharArray();
         try {
             byte[] salt = Base64.decode(saltB64, Base64.NO_WRAP);
             byte[] expectedHash = decryptWithKeystore(sealedHash);
-            byte[] candidateHash = pbkdf2(candidate.toCharArray(), salt);
-            return MessageDigest.isEqual(expectedHash, candidateHash);
+            byte[] candidateHash = pbkdf2(candidateChars, salt, iterations, HASH_KEY_LENGTH);
+            boolean match = MessageDigest.isEqual(expectedHash, candidateHash);
+            if (match && iterations < PBKDF2_ITERATIONS) {
+                // Transparently upgrade legacy lower-iteration hash
+                setAdminPassword(context, candidate);
+            }
+            return match;
         } catch (Exception e) {
             Log.e(TAG, "Error verifying admin credential", e);
             return false;
+        } finally {
+            Arrays.fill(candidateChars, '\0');
         }
     }
 
-    private static byte[] pbkdf2(char[] password, byte[] salt) throws Exception {
-        PBEKeySpec spec = new PBEKeySpec(password, salt, PBKDF2_ITERATIONS, HASH_KEY_LENGTH);
-        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-        return factory.generateSecret(spec).getEncoded();
+    private static byte[] pbkdf2(char[] password, byte[] salt, int iterations, int keyLengthBits) throws Exception {
+        PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, keyLengthBits);
+        try {
+            SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            return factory.generateSecret(spec).getEncoded();
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     private static SecretKey getOrCreateAesKey() throws Exception {

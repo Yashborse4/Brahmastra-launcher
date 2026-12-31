@@ -36,6 +36,9 @@ public final class SecurityAuditLogger {
         return t;
     });
 
+    private static final ThreadLocal<SimpleDateFormat> TIMESTAMP_FORMAT =
+            ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US));
+
     private static int approximateLineCount = -1;
 
     private SecurityAuditLogger() {
@@ -46,7 +49,8 @@ public final class SecurityAuditLogger {
             return;
         }
         final File filesDir = context.getApplicationContext().getFilesDir();
-        final String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+        SimpleDateFormat fmt = TIMESTAMP_FORMAT.get();
+        final String timestamp = fmt != null ? fmt.format(new Date()) : String.valueOf(System.currentTimeMillis());
         final String safeEvent = sanitize(eventType);
         final String safeDetails = sanitize(details);
         final String entry = timestamp + " | " + safeEvent + " | " + safeDetails + "\n";

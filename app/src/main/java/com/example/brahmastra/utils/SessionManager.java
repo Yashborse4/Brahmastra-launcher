@@ -5,7 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.util.Log;
 
-import com.example.brahmastra.LoginActivity;
+import com.example.brahmastra.BuildConfig;
 
 /**
  * SessionManager handles user session lifecycle including login state,
@@ -266,6 +266,10 @@ public class SessionManager {
      * @param currentContext Current activity context
      */
     public synchronized void forceLogout(Context currentContext) {
+        if (!BuildConfig.REQUIRE_LOGIN) {
+            Log.d(TAG, "forceLogout skipped: login not required for this build flavor");
+            return;
+        }
         if (logoutInProgress) {
             Log.d(TAG, "forceLogout skipped: logout already in progress");
             return;
@@ -277,13 +281,8 @@ public class SessionManager {
             // Clear session data
             clearSession();
 
-            // Create intent to return to login screen
-            Intent loginIntent = new Intent(currentContext, LoginActivity.class);
-            loginIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            loginIntent.putExtra("should_logout", true);
-            loginIntent.putExtra("session_expired", true);
-
-            currentContext.startActivity(loginIntent);
+            // Redirect to login screen (no-op on mobile edition)
+            AuthNavigator.redirectToLogin(currentContext, true, true, null);
         } catch (Exception e) {
             logoutInProgress = false;
             Log.e(TAG, "Error forcing logout", e);
@@ -297,6 +296,9 @@ public class SessionManager {
      * @return true if session is valid, false if user was logged out
      */
     public boolean validateSessionAndLogoutIfExpired(Context currentContext) {
+        if (!BuildConfig.REQUIRE_LOGIN) {
+            return true;
+        }
         try {
             if (!isLoggedIn()) {
                 Log.i(TAG, "Session validation failed, redirecting to login");
@@ -321,11 +323,19 @@ public class SessionManager {
     }
     
     /**
-     * Get session timeout duration in hours
-     * @return Session timeout in hours
+     * Get session timeout duration in minutes
+     * @return Session timeout in minutes
      */
-    public static int getSessionTimeoutHours() {
-        return (int) (SESSION_TIMEOUT_MS / (60 * 60 * 1000));
+    public static int getSessionTimeoutMinutes() {
+        return (int) (SESSION_TIMEOUT_MS / (60 * 1000L));
+    }
+
+    /**
+     * Get session timeout duration in hours
+     * @return Session timeout in hours (fractional for sub-hour timeouts)
+     */
+    public static double getSessionTimeoutHours() {
+        return SESSION_TIMEOUT_MS / (60.0 * 60.0 * 1000.0);
     }
     
     /**
@@ -345,6 +355,7 @@ public class SessionManager {
             long remainingMinutes = getRemainingSessionTimeInMinutes();
             
             return String.format(
+                java.util.Locale.ROOT,
                 "Session Info:\n" +
                 "User: %s (%s)\n" +
                 "Login Time: %s\n" +
