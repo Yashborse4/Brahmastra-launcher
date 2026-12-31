@@ -35,6 +35,8 @@ public final class WidgetRegistry {
     public static final String WIDGET_M3_CLOCK = "m3_clock";
     public static final String WIDGET_DEVICE_HEALTH = "device_health_kiosk";
     public static final String WIDGET_SESSION_SHIFT = "kiosk_shift_notes";
+    public static final String WIDGET_TODO_LIST = "todo_list";
+    public static final String WIDGET_STACK = "live_widget_stack";
 
     public static final class WidgetSpec {
         @NonNull public final String id;
@@ -89,6 +91,20 @@ public final class WidgetRegistry {
                     "30-min session countdown, operator badge & local note",
                     1,
                     Collections.emptyList()
+            ),
+            new WidgetSpec(
+                    WIDGET_TODO_LIST,
+                    "To-Do List",
+                    "Interactive checklist with progress bar & resizable height",
+                    0,
+                    Arrays.asList("1 row", "2 rows", "3 rows", "4 rows")
+            ),
+            new WidgetSpec(
+                    WIDGET_STACK,
+                    "Live Widget Stack",
+                    "Swipeable Clock, To-Do & Battery/Device in one compact slot",
+                    0,
+                    Arrays.asList("1 row", "2 rows", "3 rows", "4 rows")
             )
     ));
 
@@ -200,6 +216,12 @@ public final class WidgetRegistry {
                 result.add(spec.id);
             }
         }
+        // Include any enabled third-party AppWidget IDs (appwidget:<id>)
+        for (String enabledId : getEnabledWidgetIds(context)) {
+            if (AppWidgetHostManager.isExternalWidgetId(enabledId) && !result.contains(enabledId)) {
+                result.add(enabledId);
+            }
+        }
         return result;
     }
 
@@ -270,11 +292,16 @@ public final class WidgetRegistry {
         if (widgetId == null) {
             return 1;
         }
+        if (AppWidgetHostManager.isExternalWidgetId(widgetId)) {
+            return 2;
+        }
         switch (widgetId) {
             case WIDGET_AT_A_GLANCE:
                 return 0;
             case WIDGET_M3_CLOCK:
             case WIDGET_SESSION_SHIFT:
+            case WIDGET_TODO_LIST:
+            case WIDGET_STACK:
                 return 2;
             case WIDGET_DEVICE_HEALTH:
                 return 1;
