@@ -9,7 +9,9 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -20,6 +22,7 @@ import androidx.core.view.ViewCompat;
 import com.example.brahmastra.R;
 
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
@@ -249,6 +252,114 @@ public final class DynamicColorApplier {
                 btn.setStrokeColor(strokeTint);
             }
         }
+    }
+
+    /**
+     * Paints a {@link BottomSheetDialog} surface, drag handle, cards, switches, sliders, chips,
+     * and buttons from the active wallpaper-driven {@link MonetColorScheme}, and plays a subtle
+     * bouncy Material 3 Expressive spring entrance (respecting Reduced Motion).
+     */
+    public static void applyToBottomSheet(@NonNull BottomSheetDialog dialog) {
+        FrameLayout bottomSheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (bottomSheet == null) {
+            return;
+        }
+        MonetColorScheme scheme = MonetColorScheme.fromPreferences(dialog.getContext());
+        View sheetRoot = bottomSheet.getChildCount() > 0 ? bottomSheet.getChildAt(0) : bottomSheet;
+        applyToSheetRoot(sheetRoot, scheme);
+        AdvancedAnimationUtils.applyExpressiveSheetEntrance(sheetRoot);
+    }
+
+    /**
+     * Recursively tints a bottom sheet root and its Material 3 child controls from {@code scheme}.
+     */
+    public static void applyToSheetRoot(@Nullable View root, @NonNull MonetColorScheme scheme) {
+        if (root == null) {
+            return;
+        }
+        float density = root.getResources().getDisplayMetrics().density;
+        GradientDrawable sheetBg = new GradientDrawable();
+        sheetBg.setShape(GradientDrawable.RECTANGLE);
+        float topRadius = 28f * density;
+        sheetBg.setCornerRadii(new float[]{
+                topRadius, topRadius, topRadius, topRadius,
+                0f, 0f, 0f, 0f
+        });
+        sheetBg.setColor(scheme.surfaceContainerHigh);
+        root.setBackground(sheetBg);
+
+        if (root instanceof ViewGroup) {
+            applySheetChildren((ViewGroup) root, scheme, density);
+        }
+    }
+
+    private static void applySheetChildren(@NonNull ViewGroup parent,
+                                           @NonNull MonetColorScheme scheme,
+                                           float density) {
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child instanceof MaterialSwitch) {
+                applySwitch((MaterialSwitch) child, scheme);
+            } else if (child instanceof Slider) {
+                applySlider((Slider) child, scheme);
+            } else if (child instanceof ChipGroup) {
+                applyChipGroup((ChipGroup) child, scheme);
+            } else if (child instanceof MaterialButtonToggleGroup) {
+                applyToggleGroup((MaterialButtonToggleGroup) child, scheme);
+            } else if (child instanceof MaterialButton) {
+                applySheetButton((MaterialButton) child, scheme);
+            } else if (child instanceof MaterialCardView) {
+                MaterialCardView card = (MaterialCardView) child;
+                card.setCardBackgroundColor(scheme.surfaceContainer);
+                if (card.getStrokeWidth() > 0) {
+                    card.setStrokeColor(scheme.outlineVariant);
+                }
+                applySheetChildren(card, scheme, density);
+            } else if (child instanceof ViewGroup) {
+                applySheetChildren((ViewGroup) child, scheme, density);
+            } else {
+                // Style bottom-sheet drag handle pill if matched
+                ViewGroup.LayoutParams lp = child.getLayoutParams();
+                if (lp != null
+                        && lp.height > 0 && lp.height <= Math.round(8f * density)
+                        && lp.width >= Math.round(24f * density) && lp.width <= Math.round(64f * density)) {
+                    GradientDrawable handleBg = new GradientDrawable();
+                    handleBg.setShape(GradientDrawable.RECTANGLE);
+                    handleBg.setCornerRadius(999f * density);
+                    handleBg.setColor(scheme.outlineVariant);
+                    child.setBackground(handleBg);
+                }
+            }
+        }
+    }
+
+    private static void applySheetButton(@NonNull MaterialButton btn, @NonNull MonetColorScheme scheme) {
+        ColorStateList bgTint = btn.getBackgroundTintList();
+        if (bgTint != null) {
+            int color = bgTint.getDefaultColor();
+            if (isRedSemanticColor(color)) {
+                return;
+            }
+        }
+        if (btn.getStrokeWidth() > 0) {
+            btn.setStrokeColor(ColorStateList.valueOf(scheme.outlineVariant));
+            btn.setTextColor(scheme.primary);
+            btn.setIconTint(ColorStateList.valueOf(scheme.primary));
+        } else if (bgTint != null && bgTint.getDefaultColor() != Color.TRANSPARENT) {
+            btn.setBackgroundTintList(ColorStateList.valueOf(scheme.primaryContainer));
+            btn.setTextColor(scheme.onPrimaryContainer);
+            btn.setIconTint(ColorStateList.valueOf(scheme.onPrimaryContainer));
+        }
+    }
+
+    private static boolean isRedSemanticColor(int argb) {
+        if (Color.alpha(argb) == 0) {
+            return false;
+        }
+        int r = Color.red(argb);
+        int g = Color.green(argb);
+        int b = Color.blue(argb);
+        return r > 150 && r > g + 50 && r > b + 50;
     }
 
     /**

@@ -617,38 +617,8 @@
             column="14"/>
     </issue>
 
-    <issue
-        id="DisableBaselineAlignment"
-        message="Set `android:baselineAligned=&quot;false&quot;` on this element for better performance"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_wallpaper_style.xml"
-            line="75"
-            column="22"/>
-    </issue>
 
-    <issue
-        id="DisableBaselineAlignment"
-        message="Set `android:baselineAligned=&quot;false&quot;` on this element for better performance"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_wallpaper_style.xml"
-            line="122"
-            column="22"/>
-    </issue>
 
-    <issue
-        id="DisableBaselineAlignment"
-        message="Set `android:baselineAligned=&quot;false&quot;` on this element for better performance"
-        errorLine1="        &lt;LinearLayout"
-        errorLine2="         ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/bottom_sheet_app_context.xml"
-            line="25"
-            column="10"/>
-    </issue>
 
     <issue
         id="NestedWeights"
@@ -1068,27 +1038,7 @@
             column="22"/>
     </issue>
 
-    <issue
-        id="TypographyEllipsis"
-        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
-        errorLine1="    &lt;string name=&quot;launching_app&quot;>Launching app...&lt;/string>"
-        errorLine2="                                 ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="78"
-            column="34"/>
-    </issue>
 
-    <issue
-        id="TypographyEllipsis"
-        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
-        errorLine1="    &lt;string name=&quot;search_apps&quot;>Search apps...&lt;/string>"
-        errorLine2="                               ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="93"
-            column="32"/>
-    </issue>
 
     <issue
         id="IconXmlAndPng"
@@ -1268,27 +1218,7 @@
             file="src/main/res"/>
     </issue>
 
-    <issue
-        id="SmallSp"
-        message="Avoid using sizes smaller than `11sp`: `10sp`"
-        errorLine1="        android:textSize=&quot;10sp&quot;"
-        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_dock_app.xml"
-            line="37"
-            column="9"/>
-    </issue>
 
-    <issue
-        id="Autofill"
-        message="Missing `autofillHints` attribute"
-        errorLine1="                    &lt;EditText"
-        errorLine2="                     ~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_modern_launcher.xml"
-            line="195"
-            column="22"/>
-    </issue>
 
     <issue
         id="ClickableViewAccessibility"
@@ -1785,15 +1715,5 @@
             column="43"/>
     </issue>
 
-    <issue
-        id="RtlSymmetry"
-        message="When you define `paddingEnd` you should probably also define `paddingStart` for right-to-left symmetry"
-        errorLine1="                android:paddingEnd=&quot;12dp&quot;>"
-        errorLine2="                ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/section_wallpaper_color_picker.xml"
-            line="358"
-            column="17"/>
-    </issue>
 
 </issues>

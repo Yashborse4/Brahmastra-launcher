@@ -3,6 +3,13 @@ package com.example.brahmastra.utils;
 import android.content.Context;
 import android.content.pm.LauncherApps;
 import android.content.pm.ShortcutInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Process;
@@ -15,9 +22,13 @@ import androidx.annotation.Nullable;
 import com.example.brahmastra.AppConfig;
 import com.example.brahmastra.models.AppInfo;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Helper for querying, launching, and pinning Android App Shortcuts (dynamic, manifest, pinned)
@@ -32,6 +43,11 @@ public final class ShortcutManagerHelper {
     private static final String TAG = "ShortcutManagerHelper";
     public static final String SHORTCUT_PREFIX = "shortcut:";
     private static final String SHORTCUT_SEP = "/";
+    private static final Map<String, String> LABEL_CACHE = new ConcurrentHashMap<>();
+
+    public static void clearCache() {
+        LABEL_CACHE.clear();
+    }
 
     private ShortcutManagerHelper() {
     }
@@ -84,6 +100,31 @@ public final class ShortcutManagerHelper {
         return isShortcutKey(token) ? parsePackageName(token) : token;
     }
 
+    /**
+     * Returns true if Brahmastra currently holds shortcut host permission (e.g. set as default Home).
+     */
+    public static boolean hasShortcutPermission(@NonNull Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) {
+            return false;
+        }
+        try {
+            LauncherApps launcherApps = (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+            return launcherApps != null && launcherApps.hasShortcutHostPermission();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static int buildShortcutQueryFlags() {
+        int flags = LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
+                | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                | LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            flags |= LauncherApps.ShortcutQuery.FLAG_MATCH_CACHED;
+        }
+        return flags;
+    }
+
     @NonNull
     public static List<ShortcutInfo> getAppShortcuts(
             @NonNull Context context,
@@ -98,19 +139,28 @@ public final class ShortcutManagerHelper {
                 return Collections.emptyList();
             }
             LauncherApps.ShortcutQuery query = new LauncherApps.ShortcutQuery();
-            query.setQueryFlags(
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
-                            | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
-                            | LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+            query.setQueryFlags(buildShortcutQueryFlags());
             query.setPackage(packageName);
             List<ShortcutInfo> shortcuts = launcherApps.getShortcuts(query, Process.myUserHandle());
             if (shortcuts == null || shortcuts.isEmpty()) {
                 return Collections.emptyList();
             }
-            if (maxCount > 0 && shortcuts.size() > maxCount) {
-                return shortcuts.subList(0, maxCount);
+            List<ShortcutInfo> filtered = new ArrayList<>();
+            Set<String> seenIds = new HashSet<>();
+            for (ShortcutInfo info : shortcuts) {
+                if (info == null || !info.isEnabled()) {
+                    continue;
+                }
+                String id = info.getId();
+                if (TextUtils.isEmpty(id) || !seenIds.add(id)) {
+                    continue;
+                }
+                filtered.add(info);
+                if (maxCount > 0 && filtered.size() >= maxCount) {
+                    break;
+                }
             }
-            return shortcuts;
+            return filtered;
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to query shortcuts for " + packageName, e);
             return Collections.emptyList();
@@ -118,7 +168,7 @@ public final class ShortcutManagerHelper {
     }
 
     /**
-     * Finds a specific {@link ShortcutInfo} for the given package and shortcut ID.
+     * Finds a specific enabled {@link ShortcutInfo} for the given package and shortcut ID.
      */
     @Nullable
     public static ShortcutInfo findShortcut(
@@ -134,14 +184,19 @@ public final class ShortcutManagerHelper {
                 return null;
             }
             LauncherApps.ShortcutQuery query = new LauncherApps.ShortcutQuery();
-            query.setQueryFlags(
-                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC
-                            | LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
-                            | LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+            query.setQueryFlags(buildShortcutQueryFlags());
             query.setPackage(packageName);
             query.setShortcutIds(Collections.singletonList(shortcutId));
             List<ShortcutInfo> shortcuts = launcherApps.getShortcuts(query, Process.myUserHandle());
-            return (shortcuts != null && !shortcuts.isEmpty()) ? shortcuts.get(0) : null;
+            if (shortcuts == null || shortcuts.isEmpty()) {
+                return null;
+            }
+            for (ShortcutInfo info : shortcuts) {
+                if (info != null && info.isEnabled()) {
+                    return info;
+                }
+            }
+            return null;
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to find shortcut " + packageName + "/" + shortcutId, e);
             return null;
@@ -177,7 +232,7 @@ public final class ShortcutManagerHelper {
             }
             launcherApps.startShortcut(packageName, shortcutId, null, null, Process.myUserHandle());
             return true;
-        } catch (SecurityException | IllegalStateException e) {
+        } catch (SecurityException | IllegalStateException | android.content.ActivityNotFoundException e) {
             Log.w(TAG, "Failed to launch shortcut " + packageName + "/" + shortcutId, e);
             return false;
         }
@@ -193,6 +248,11 @@ public final class ShortcutManagerHelper {
         if (pkg == null || id == null || !AppConfig.isAppAllowed(context, pkg)) {
             return null;
         }
+        Drawable cachedIcon = IconCache.get(shortcutKey);
+        String cachedLabel = LABEL_CACHE.get(shortcutKey);
+        if (cachedIcon != null && cachedLabel != null) {
+            return new AppInfo(shortcutKey, cachedLabel, cachedIcon);
+        }
         ShortcutInfo info = findShortcut(context, pkg, id);
         if (info == null) {
             return null;
@@ -201,24 +261,81 @@ public final class ShortcutManagerHelper {
                 ? info.getShortLabel()
                 : info.getLongLabel();
         String label = !TextUtils.isEmpty(labelCs) ? labelCs.toString() : id;
+        LABEL_CACHE.put(shortcutKey, label);
 
-        Drawable icon = null;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+        Drawable icon = cachedIcon;
+        if (icon == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
             try {
                 LauncherApps launcherApps = (LauncherApps) context.getSystemService(Context.LAUNCHER_APPS_SERVICE);
                 if (launcherApps != null) {
                     int dpi = context.getResources().getDisplayMetrics().densityDpi;
                     icon = launcherApps.getShortcutIconDrawable(info, dpi);
                 }
-            } catch (RuntimeException ignored) {
+            } catch (Exception ignored) {
             }
         }
+        Drawable ownerIcon = IconCache.getOrLoad(context.getPackageManager(), pkg);
         if (icon == null) {
-            icon = IconCache.getOrLoad(context.getPackageManager(), pkg);
+            icon = ownerIcon;
         } else {
+            if (ownerIcon != null && ownerIcon != icon) {
+                icon = badgeShortcutIcon(context, icon, ownerIcon);
+            }
             IconCache.put(shortcutKey, icon);
         }
         return new AppInfo(shortcutKey, label, icon);
+    }
+
+    /**
+     * Composites a small circular owner-app badge onto the bottom-right corner of a shortcut icon.
+     */
+    @NonNull
+    private static Drawable badgeShortcutIcon(
+            @NonNull Context context,
+            @NonNull Drawable shortcutIcon,
+            @NonNull Drawable ownerIcon) {
+        try {
+            float density = context.getResources().getDisplayMetrics().density;
+            int size = Math.max(96, Math.round(56f * density));
+            Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+
+            shortcutIcon.setBounds(0, 0, size, size);
+            shortcutIcon.draw(canvas);
+
+            float badgeSize = size * 0.40f;
+            float pad = Math.max(1f, size * 0.02f);
+            float right = size - pad;
+            float bottom = size - pad;
+            float left = right - badgeSize;
+            float top = bottom - badgeSize;
+            float cx = (left + right) * 0.5f;
+            float cy = (top + bottom) * 0.5f;
+            float outerRadius = (badgeSize * 0.5f) + Math.max(2f, density * 1.5f);
+
+            Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bgPaint.setColor(Color.WHITE);
+            bgPaint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx, cy, outerRadius, bgPaint);
+
+            Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            strokePaint.setColor(Color.argb(38, 0, 0, 0));
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeWidth(Math.max(1f, density * 0.75f));
+            canvas.drawCircle(cx, cy, outerRadius, strokePaint);
+
+            Path clipPath = new Path();
+            clipPath.addOval(new RectF(left, top, right, bottom), Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clipPath);
+            ownerIcon.setBounds(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
+            ownerIcon.draw(canvas);
+            canvas.restore();
+
+            return new BitmapDrawable(context.getResources(), out);
+        } catch (OutOfMemoryError | RuntimeException e) {
+            return shortcutIcon;
+        }
     }
 
     /**
@@ -251,6 +368,7 @@ public final class ShortcutManagerHelper {
             @NonNull String shortcutKey,
             @NonNull Set<Integer> pagesWithWidgets) {
         IconCache.invalidate(shortcutKey);
+        LABEL_CACHE.remove(shortcutKey);
         LauncherPreferences prefs = LauncherPreferences.getInstance(context);
         List<List<String>> updated = HomePagesLayoutHelper.removeApp(
                 prefs.getHomePagesLayout(), shortcutKey, pagesWithWidgets);
