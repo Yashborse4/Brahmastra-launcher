@@ -32,6 +32,7 @@ public class WidgetResizeFrame extends FrameLayout {
     public interface OnResizeListener {
         void onResizeCommitted(@NonNull String widgetId, int newRowSpan);
         void onResizeDone(@NonNull String widgetId);
+        default void onMoveWidget(@NonNull String widgetId, int verticalDelta, int pageDelta) {}
     }
 
     @NonNull private final String widgetId;
@@ -50,6 +51,7 @@ public class WidgetResizeFrame extends FrameLayout {
 
     private final TextView sizeBadge;
     private final TextView doneButton;
+    private final android.widget.LinearLayout moveBar;
 
     private boolean resizeModeActive = false;
     private int currentRowSpan = 2;
@@ -150,6 +152,62 @@ public class WidgetResizeFrame extends FrameLayout {
                 Gravity.TOP | Gravity.END);
         doneLp.setMargins(0, Math.round(6f * density), Math.round(10f * density), 0);
         addView(doneButton, doneLp);
+
+        // Quick move & cross-slide shift bar shown during resize/edit mode
+        moveBar = new android.widget.LinearLayout(context);
+        moveBar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        moveBar.setGravity(Gravity.CENTER_VERTICAL);
+        moveBar.setPadding(Math.round(6f * density), Math.round(3f * density),
+                Math.round(6f * density), Math.round(3f * density));
+        GradientDrawable moveBg = new GradientDrawable();
+        moveBg.setColor(accentColor);
+        moveBg.setCornerRadius(16f * density);
+        moveBar.setBackground(moveBg);
+        moveBar.setElevation(4f * density);
+        moveBar.setVisibility(GONE);
+
+        moveBar.addView(createMoveButton(context, "←", "Previous slide", onAccentColor, () -> {
+            if (resizeListener != null) resizeListener.onMoveWidget(widgetId, 0, -1);
+        }));
+        moveBar.addView(createMoveButton(context, "↑", "Move up", onAccentColor, () -> {
+            if (resizeListener != null) resizeListener.onMoveWidget(widgetId, -1, 0);
+        }));
+        moveBar.addView(createMoveButton(context, "↓", "Move down", onAccentColor, () -> {
+            if (resizeListener != null) resizeListener.onMoveWidget(widgetId, 1, 0);
+        }));
+        moveBar.addView(createMoveButton(context, "→", "Next slide", onAccentColor, () -> {
+            if (resizeListener != null) resizeListener.onMoveWidget(widgetId, 0, 1);
+        }));
+
+        LayoutParams moveLp = new LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        moveLp.setMargins(0, 0, 0, Math.round(8f * density));
+        addView(moveBar, moveLp);
+    }
+
+    private TextView createMoveButton(
+            @NonNull Context context,
+            @NonNull String glyph,
+            @NonNull String description,
+            int textColor,
+            @NonNull Runnable action) {
+        TextView btn = new TextView(context);
+        btn.setText(glyph);
+        btn.setTextSize(14f);
+        btn.setTextColor(textColor);
+        btn.setContentDescription(description);
+        btn.setGravity(Gravity.CENTER);
+        int padH = Math.round(10f * density);
+        int padV = Math.round(3f * density);
+        btn.setPadding(padH, padV, padH, padV);
+        btn.setClickable(true);
+        btn.setFocusable(true);
+        btn.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            action.run();
+        });
+        return btn;
     }
 
     @NonNull
@@ -178,7 +236,27 @@ public class WidgetResizeFrame extends FrameLayout {
         sizeBadge.setText(formatRowLabel(currentRowSpan));
         sizeBadge.setVisibility(active ? VISIBLE : GONE);
         doneButton.setVisibility(active ? VISIBLE : GONE);
+        moveBar.setVisibility(active ? VISIBLE : GONE);
         invalidate();
+    }
+
+    /**
+     * Synchronizes the hosted widget's height when resized externally (e.g., via picker or quick actions).
+     */
+    public void syncRowSpan(int rowSpan) {
+        int clamped = clampRowSpan(rowSpan);
+        if (clamped == currentRowSpan) {
+            return;
+        }
+        currentRowSpan = clamped;
+        lastHapticRowSpan = clamped;
+        int heightPx = Math.round(clamped * rowHeightPx);
+        applyHeightPx(heightPx);
+        sizeBadge.setText(formatRowLabel(clamped));
+        AppWidgetHostView hostView = findAppWidgetHostView(contentView);
+        if (hostView != null) {
+            AppWidgetHostManager.updateHostViewOptions(getContext(), hostView, clamped);
+        }
     }
 
     @Override

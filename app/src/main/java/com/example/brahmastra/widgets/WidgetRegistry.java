@@ -184,18 +184,85 @@ public final class WidgetRegistry {
         }
         Collections.swap(onPage, idx, target);
 
-        List<String> fullOrder = new ArrayList<>();
-        for (String id : getWidgetOrder(context)) {
-            if (!onPage.contains(id)) {
+        List<String> existingOrder = getWidgetOrder(context);
+        List<String> fullOrder = new ArrayList<>(existingOrder.size());
+        int pageCursor = 0;
+        for (String id : existingOrder) {
+            if (onPage.contains(id)) {
+                fullOrder.add(onPage.get(pageCursor++));
+            } else {
                 fullOrder.add(id);
             }
         }
-        fullOrder.addAll(onPage);
+        while (pageCursor < onPage.size()) {
+            fullOrder.add(onPage.get(pageCursor++));
+        }
         context.getSharedPreferences(LauncherPreferences.getInstance(context).getPrefsName(), Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_WIDGET_ORDER, TextUtils.join(",", fullOrder))
                 .apply();
         return true;
+    }
+
+    /**
+     * Swaps widget page assignments between {@code pageA} and {@code pageB} (excluding header At a Glance).
+     */
+    public static void swapPages(@NonNull Context context, int pageA, int pageB) {
+        if (pageA == pageB) {
+            return;
+        }
+        Map<String, Integer> map = loadPageMap(context);
+        for (WidgetSpec spec : SPECS) {
+            if (WIDGET_AT_A_GLANCE.equals(spec.id)) continue;
+            if (!map.containsKey(spec.id)) {
+                map.put(spec.id, spec.defaultPage);
+            }
+        }
+        for (String id : getEnabledWidgetIds(context)) {
+            if (!WIDGET_AT_A_GLANCE.equals(id) && !map.containsKey(id)) {
+                map.put(id, getWidgetPage(context, id));
+            }
+        }
+        boolean changed = false;
+        for (Map.Entry<String, Integer> entry : map.entrySet()) {
+            if (WIDGET_AT_A_GLANCE.equals(entry.getKey())) continue;
+            int p = entry.getValue();
+            if (p == pageA) {
+                entry.setValue(pageB);
+                changed = true;
+            } else if (p == pageB) {
+                entry.setValue(pageA);
+                changed = true;
+            }
+        }
+        if (changed) {
+            savePageMap(context, map);
+        }
+    }
+
+    /**
+     * Shifts down widget page indices greater than {@code removedPage} after deleting a blank page.
+     */
+    public static void removePageIndex(@NonNull Context context, int removedPage) {
+        Map<String, Integer> map = loadPageMap(context);
+        for (WidgetSpec spec : SPECS) {
+            if (WIDGET_AT_A_GLANCE.equals(spec.id)) continue;
+            if (!map.containsKey(spec.id)) {
+                map.put(spec.id, spec.defaultPage);
+            }
+        }
+        boolean changed = false;
+        for (Map.Entry<String, Integer> entry : map.entrySet()) {
+            if (WIDGET_AT_A_GLANCE.equals(entry.getKey())) continue;
+            int p = entry.getValue();
+            if (p > removedPage) {
+                entry.setValue(p - 1);
+                changed = true;
+            }
+        }
+        if (changed) {
+            savePageMap(context, map);
+        }
     }
 
     @NonNull

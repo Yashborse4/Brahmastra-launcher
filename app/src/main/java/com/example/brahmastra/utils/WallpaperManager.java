@@ -64,6 +64,97 @@ public class WallpaperManager {
     
     private Context context;
     private SharedPreferences preferences;
+
+    // Single-entry in-memory decoded wallpaper cache keyed by path + timestamp + screen dimensions
+    private static volatile String cachedWallpaperKey = null;
+    private static volatile java.lang.ref.SoftReference<Bitmap> cachedWallpaperRef = null;
+
+    public static void clearCache() {
+        cachedWallpaperKey = null;
+        cachedWallpaperRef = null;
+    }
+
+    public static void trimMemory(int level) {
+        if (IconCache.shouldEvictAll(level)) {
+            clearCache();
+        }
+    }
+
+    /**
+     * Asynchronously mirrors a preset Home wallpaper to Android's system wallpaper
+     * (FLAG_SYSTEM) so System Recents / Overview displays the exact same wallpaper.
+     * Skips redundant writes using a persisted signature.
+     */
+    public static void syncSystemWallpaperFromPresetAsync(Context context, String presetResName, int drawableRes) {
+        if (context == null || drawableRes == 0) {
+            return;
+        }
+        final Context appCtx = context.getApplicationContext();
+        final String sig = "preset:" + (presetResName != null ? presetResName : drawableRes);
+        syncSystemWallpaperAsync(appCtx, sig, null, drawableRes);
+    }
+
+    /**
+     * Asynchronously mirrors a custom Home wallpaper file to Android's system wallpaper
+     * (FLAG_SYSTEM) so System Recents / Overview displays the exact same wallpaper.
+     */
+    public static void syncSystemWallpaperFromFileAsync(Context context, String customPath) {
+        if (context == null || customPath == null || customPath.trim().isEmpty()) {
+            return;
+        }
+        final Context appCtx = context.getApplicationContext();
+        File file = new File(customPath);
+        if (!file.exists()) {
+            return;
+        }
+        final String sig = "file:" + file.getAbsolutePath() + ":" + file.lastModified();
+        syncSystemWallpaperAsync(appCtx, sig, file.getAbsolutePath(), 0);
+    }
+
+    private static void syncSystemWallpaperAsync(Context appCtx, String sig, String filePath, int drawableRes) {
+        SharedPreferences wpPrefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (sig.equals(wpPrefs.getString("last_synced_system_wp_sig", ""))) {
+            return;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                android.app.WallpaperManager sysWm = android.app.WallpaperManager.getInstance(appCtx);
+                if (sysWm == null) {
+                    return;
+                }
+                if (filePath != null) {
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(filePath, bounds);
+                    int sample = 1;
+                    int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+                    while (maxDim / sample > 2048) {
+                        sample *= 2;
+                    }
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = sample;
+                    Bitmap bmp = BitmapFactory.decodeFile(filePath, opts);
+                    if (bmp != null) {
+                        try {
+                            sysWm.setBitmap(bmp, null, true, android.app.WallpaperManager.FLAG_SYSTEM);
+                            wpPrefs.edit().putString("last_synced_system_wp_sig", sig).apply();
+                        } finally {
+                            if (!bmp.isRecycled()) {
+                                bmp.recycle();
+                            }
+                        }
+                    }
+                } else if (drawableRes != 0) {
+                    sysWm.setResource(drawableRes, android.app.WallpaperManager.FLAG_SYSTEM);
+                    wpPrefs.edit().putString("last_synced_system_wp_sig", sig).apply();
+                }
+            } catch (Throwable ignored) {
+                // Never crash or block UI if OEM ROM restricts programmatic wallpaper updates
+            }
+        }, "brahmastra-wp-sync");
+        t.setDaemon(true);
+        t.start();
+    }
     
     public WallpaperManager(Context context) {
         this.context = context.getApplicationContext();
@@ -78,7 +169,17 @@ public class WallpaperManager {
     public Bitmap loadCustomWallpaperBitmapOffThread() {
         File wallpaperFile = findWallpaperFile();
         if (wallpaperFile == null || !wallpaperFile.exists()) {
+            clearCache();
             return null;
+        }
+        android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        String cacheKey = wallpaperFile.getAbsolutePath() + "|"
+                + wallpaperFile.lastModified() + "|"
+                + dm.widthPixels + "x" + dm.heightPixels;
+        java.lang.ref.SoftReference<Bitmap> ref = cachedWallpaperRef;
+        Bitmap cached = ref != null ? ref.get() : null;
+        if (cacheKey.equals(cachedWallpaperKey) && cached != null && !cached.isRecycled()) {
+            return cached;
         }
         Bitmap raw = loadBitmapFromFile(wallpaperFile);
         if (raw == null) {
@@ -88,7 +189,12 @@ public class WallpaperManager {
         if (cropped != null && cropped != raw && !raw.isRecycled()) {
             raw.recycle();
         }
-        return cropped != null ? cropped : raw;
+        Bitmap result = cropped != null ? cropped : raw;
+        if (result != null && !result.isRecycled()) {
+            cachedWallpaperKey = cacheKey;
+            cachedWallpaperRef = new java.lang.ref.SoftReference<>(result);
+        }
+        return result;
     }
 
     /**

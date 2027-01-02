@@ -314,14 +314,14 @@ public final class AppWidgetHostManager {
             if (preview != null) {
                 return preview;
             }
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
         }
         try {
             Drawable icon = info.loadIcon(context, dpi);
             if (icon != null) {
                 return icon;
             }
-        } catch (RuntimeException ignored) {
+        } catch (Throwable ignored) {
         }
         return null;
     }

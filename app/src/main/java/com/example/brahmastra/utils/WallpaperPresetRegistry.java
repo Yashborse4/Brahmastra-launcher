@@ -172,6 +172,7 @@ public final class WallpaperPresetRegistry {
             prefs.setWallpaperSeedIndex(0);
         }
         prefs.setWallpaperLight(preset.isLight);
+        WallpaperManager.syncSystemWallpaperFromPresetAsync(context, preset.resName, preset.drawableRes);
     }
 
     /**
