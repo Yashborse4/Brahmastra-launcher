@@ -445,6 +445,82 @@ public class AdvancedAnimationUtils {
     }
 
     /**
+     * Plays a subtle bouncy Material 3 Expressive spring pop on scale (respects Reduced Motion).
+     */
+    public static void applyExpressiveSpringPop(@Nullable View view) {
+        if (view == null) {
+            return;
+        }
+        if (isReducedMotion(view.getContext())) {
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            return;
+        }
+        view.setScaleX(0.94f);
+        view.setScaleY(0.94f);
+        animateSpringTo(null, view, DynamicAnimation.SCALE_X, 1.0f,
+                SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+        animateSpringTo(null, view, DynamicAnimation.SCALE_Y, 1.0f,
+                SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+    }
+
+    /**
+     * Plays a bouncy Material 3 Expressive spring entrance on a bottom sheet container.
+     */
+    public static void applyExpressiveSheetEntrance(@Nullable View sheetView) {
+        if (sheetView == null) {
+            return;
+        }
+        if (isReducedMotion(sheetView.getContext())) {
+            sheetView.setTranslationY(0f);
+            sheetView.setScaleY(1f);
+            sheetView.setAlpha(1f);
+            return;
+        }
+        float density = sheetView.getResources().getDisplayMetrics().density;
+        sheetView.setTranslationY(36f * density);
+        sheetView.setScaleY(0.96f);
+        sheetView.setAlpha(0.92f);
+        animateSpringTo(null, sheetView, DynamicAnimation.TRANSLATION_Y, 0f,
+                SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+        animateSpringTo(null, sheetView, DynamicAnimation.SCALE_Y, 1.0f,
+                SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+        animateSpringTo(null, sheetView, DynamicAnimation.ALPHA, 1.0f,
+                PIXEL_EFFECTS_FAST_STIFFNESS, PIXEL_EFFECTS_DAMPING);
+    }
+
+    /**
+     * Attaches a non-consuming bouncy press spring effect to any clickable view (respects Reduced Motion).
+     */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    public static void attachBouncyPressEffect(@NonNull View view) {
+        final SpringAnimation[] springs = new SpringAnimation[2];
+        view.setOnTouchListener((v, event) -> {
+            if (isReducedMotion(v.getContext())) {
+                return false;
+            }
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    springs[0] = animateSpringTo(springs[0], v, DynamicAnimation.SCALE_X, 0.94f,
+                            PIXEL_SPATIAL_PRESS_STIFFNESS, PIXEL_SPATIAL_PRESS_DAMPING);
+                    springs[1] = animateSpringTo(springs[1], v, DynamicAnimation.SCALE_Y, 0.94f,
+                            PIXEL_SPATIAL_PRESS_STIFFNESS, PIXEL_SPATIAL_PRESS_DAMPING);
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    springs[0] = animateSpringTo(springs[0], v, DynamicAnimation.SCALE_X, 1.0f,
+                            SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+                    springs[1] = animateSpringTo(springs[1], v, DynamicAnimation.SCALE_Y, 1.0f,
+                            SpringForce.STIFFNESS_MEDIUM, SpringForce.DAMPING_RATIO_LOW_BOUNCY);
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
+    }
+
+    /**
      * Triggers a crisp, subtle tactile tap on initial press (ACTION_DOWN).
      */
     public static void performPressHaptic(View view) {

@@ -184,13 +184,16 @@ public class PermissionUtils {
      * Verifies both RoleManager.ROLE_HOME (API 29+) and PackageManager HOME resolution.
      */
     public static boolean isDefaultLauncher(Context context) {
+        if (context == null) {
+            return false;
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 RoleManager roleManager = (RoleManager) context.getSystemService(Context.ROLE_SERVICE);
-                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                    if (!roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
-                        return false;
-                    }
+                if (roleManager != null
+                        && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)
+                        && roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    return true;
                 }
             }
 
